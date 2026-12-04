@@ -17,7 +17,7 @@ class DirectX12RenderPass::DirectX12RenderPassImpl {
 public:
     friend class DirectX12RenderPassBuilder;
     friend class DirectX12RenderPass;
-    using RenderPassContext = Tuple<Array<D3D12_RENDER_PASS_RENDER_TARGET_DESC>, Optional<D3D12_RENDER_PASS_DEPTH_STENCIL_DESC>>;
+    using RenderPassContext = Tuple<Array<D3D12_RENDER_PASS_RENDER_TARGET_DESC>, Optional<D3D12_RENDER_PASS_DEPTH_STENCIL_DESC>, UInt32, UInt32>;
 
 private:
     Array<RenderTarget> m_renderTargets;
@@ -120,6 +120,9 @@ public:
 
     RenderPassContext& renderTargetContext(const DirectX12FrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
     {
+        std::get<2>(m_activeContext) = view == nullptr ? 0u : view->firstLayer();
+        std::get<3>(m_activeContext) = view == nullptr ? frameBuffer.layers() : view->layers();
+
         std::get<0>(m_activeContext) = m_renderTargets |
             std::views::filter([](const RenderTarget& renderTarget) { return renderTarget.type() != RenderTargetType::DepthStencil; }) |
             std::views::transform([&frameBuffer, &view](const RenderTarget& renderTarget) {
@@ -192,6 +195,8 @@ public:
         {
             // Initialize the render pass context.
             auto& context = renderTargetContext(frameBuffer, view);
+            UInt32 firstLayer = std::get<2>(context);
+            UInt32 layerCount = std::get<3>(context);
 
             // Declare render pass input transition barriers for render targets and input attachments.
             auto syncBefore = external ? PipelineStage::All : PipelineStage::None;
@@ -208,12 +213,12 @@ public:
 
                 if (renderTarget.type() == RenderTargetType::DepthStencil) {
                     if (hasDepth(renderTarget.format()))
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
                     if (hasStencil(renderTarget.format()))
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), 1u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 1u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
                 }
                 else
-                    renderTargetBarrier.transition(image, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
+                    renderTargetBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
             });
 
             std::ranges::for_each(m_inputAttachments, [&](const RenderPassDependency& dependency) {
@@ -434,6 +439,8 @@ UInt64 DirectX12RenderPass::end() const
     // Add another barrier for the back buffer image, if required.
     auto syncAfter = m_impl->m_external ? PipelineStage::All : PipelineStage::None;
     auto accessAfter = m_impl->m_external ? ResourceAccess::Common : ResourceAccess::None;
+    UInt32 firstLayer = std::get<2>(context);
+    UInt32 layerCount = std::get<3>(context);
 
     if (requiresResolve)
     {
@@ -477,10 +484,12 @@ UInt64 DirectX12RenderPass::end() const
 
     std::ranges::for_each(m_impl->m_renderTargets, [&](const RenderTarget& renderTarget) {
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+        auto& image = frameBuffer[renderTarget];
+
         if (renderTarget.type() == RenderTargetType::DepthStencil)
-            depthStencilBarrier.transition(frameBuffer[renderTarget], ResourceAccess::DepthStencilWrite, accessAfter, ImageLayout::DepthWrite, ImageLayout::Common);
+            depthStencilBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, ResourceAccess::DepthStencilWrite, accessAfter, ImageLayout::DepthWrite, ImageLayout::Common);
         else if (renderTarget.type() != RenderTargetType::Present) // No need to transition the present target again.
-            colorTargetsBarrier.transition(frameBuffer[renderTarget], ResourceAccess::RenderTarget, accessAfter, ImageLayout::RenderTarget, ImageLayout::Common);
+            colorTargetsBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, ResourceAccess::RenderTarget, accessAfter, ImageLayout::RenderTarget, ImageLayout::Common);
         // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
     });
 

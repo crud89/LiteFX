@@ -30,6 +30,7 @@ private:
     SharedPtr<const VulkanQueue> m_queue;
     bool m_onDefaultGraphicsQueue = false;
     UInt32 m_viewMask = 0x00;
+    std::pair<UInt32, UInt32> m_activeLayerRange{};
 
 public:
     VulkanRenderPassImpl(const VulkanDevice& device, const VulkanQueue& queue, Span<RenderTarget> renderTargets, Span<RenderPassDependency> inputAttachments, Optional<DescriptorBindingPoint> inputAttachmentSamplerBinding, UInt32 secondaryCommandBuffers, UInt32 viewMask) :
@@ -239,6 +240,7 @@ public:
             auto colorTargetInfos  = colorTargetContext(frameBuffer, view);
             auto depthTargetInfo   = depthTargetContext(frameBuffer, view);
             auto stencilTargetInfo = stencilTargetContext(frameBuffer, view);
+            m_activeLayerRange = view == nullptr ? std::make_pair(0u, frameBuffer.layers()) : std::make_pair(view->firstLayer(), view->layers());
 
             // Build up the rendering info to begin the render pass.
             VkRect2D renderArea = { { 0, 0 }, { static_cast<UInt32>(frameBuffer.size().width()), static_cast<UInt32>(frameBuffer.size().height()) } };
@@ -272,12 +274,12 @@ public:
                     const auto withDepth = ::hasDepth(renderTarget.format());
             
                     if (withDepth)
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
                     if (::hasStencil(renderTarget.format()))
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), withDepth ? 1u : 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, withDepth ? 1u : 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
                 }
                 else
-                    renderTargetBarrier.transition(image, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
+                    renderTargetBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, 0u, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
             });
 
             std::ranges::for_each(m_inputAttachments, [&](const RenderPassDependency& dependency) {
@@ -538,10 +540,11 @@ UInt64 VulkanRenderPass::end() const
         
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
         std::ranges::for_each(m_impl->m_renderTargets, [&](const RenderTarget& renderTarget) {
+            auto& image = frameBuffer[renderTarget];
             if (renderTarget.type() == RenderTargetType::DepthStencil)
-                endBarrier.transition(frameBuffer[renderTarget], ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
             else if (renderTarget.type() != RenderTargetType::Present || requiresResolve)
-                endBarrier.transition(frameBuffer[renderTarget], ResourceAccess::RenderTarget, ResourceAccess::Common, ImageLayout::RenderTarget, ImageLayout::Common);
+                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::RenderTarget, ResourceAccess::Common, ImageLayout::RenderTarget, ImageLayout::Common);
         });
 
         std::ranges::for_each(m_impl->m_inputAttachments, [&](const RenderPassDependency& dependency) {
