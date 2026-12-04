@@ -7895,6 +7895,11 @@ namespace LiteFX::Rendering {
         /// @see @ref resize
         virtual size_t getHeight() const noexcept = 0;
 
+        /// @brief Returns the number of layers in the frame buffer.
+        /// 
+        /// @return The number of layers each frame buffer image has.
+        virtual UInt32 layers() const noexcept = 0;
+
         /// @brief Maps a render target to a frame buffer image.
         ///
         /// When calling @ref IRenderPass::begin, passing a frame buffer, the render pass attempts to resolve all render target images. In order for this resolution to be successful, a mapping first needs to be

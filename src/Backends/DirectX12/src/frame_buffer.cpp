@@ -19,10 +19,11 @@ private:
     Size2d m_size;
     WeakPtr<const DirectX12Device> m_device;
     Optional<allocation_callback_type> m_allocationCallback;
+    UInt32 m_layers;
 
 public:
-    DirectX12FrameBufferImpl(const DirectX12Device& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt) :
-        m_size(std::move(renderArea)), m_device(device.weak_from_this()), m_allocationCallback(std::move(allocationCallback))
+    DirectX12FrameBufferImpl(const DirectX12Device& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt, UInt32 layers = 1u) :
+        m_size(std::move(renderArea)), m_device(device.weak_from_this()), m_allocationCallback(std::move(allocationCallback)), m_layers(layers)
     {
     }
 
@@ -146,14 +147,14 @@ public:
 // Shared interface.
 // ------------------------------------------------------------------------------------------------
 
-DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name) :
-    StateResource(name), m_impl(device, renderArea)
+DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name, UInt32 layers) :
+    StateResource(name), m_impl(device, renderArea, std::nullopt, layers)
 {
     m_impl->initialize();
 }
 
-DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name) :
-    StateResource(name), m_impl(device, renderArea, allocationCallback)
+DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name, UInt32 layers) :
+    StateResource(name), m_impl(device, renderArea, allocationCallback, layers)
 {
     m_impl->initialize();
 }
@@ -199,6 +200,11 @@ size_t DirectX12FrameBuffer::getWidth() const noexcept
 size_t DirectX12FrameBuffer::getHeight() const noexcept
 {
     return m_impl->m_size.height();
+}
+
+UInt32 DirectX12FrameBuffer::layers() const noexcept
+{
+    return m_impl->m_layers;
 }
 
 void DirectX12FrameBuffer::mapRenderTarget(const RenderTarget& renderTarget, UInt32 index)

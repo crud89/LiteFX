@@ -1843,7 +1843,8 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
-        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name = "");
+        /// @param layers The number of layers in the frame buffer's images.
+        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u);
 
         /// @brief Initializes a DirectX 12 frame buffer.
         ///
@@ -1851,8 +1852,9 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @see @ref IFrameBuffer::allocation_callback_type
-        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "");
+        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u);
 
     private:
         DirectX12FrameBuffer(DirectX12FrameBuffer&&) noexcept = delete;
@@ -1869,9 +1871,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, StringView name = "") {
-            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, name);
+        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, name, layers);
         }
 
         /// @brief Initializes a DirectX 12 frame buffer.
@@ -1880,9 +1883,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "") {
-            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, std::move(allocationCallback), name);
+        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, std::move(allocationCallback), name, layers);
         }
 
         // DirectX 12 FrameBuffer
@@ -1918,6 +1922,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::getHeight
         size_t getHeight() const noexcept override;
+
+        /// @copydoc IFrameBuffer::layers
+        UInt32 layers() const noexcept override;
 
         /// @copydoc IFrameBuffer::mapRenderTarget(const RenderTarget&, UInt32)
         void mapRenderTarget(const RenderTarget& renderTarget, UInt32 index) override;

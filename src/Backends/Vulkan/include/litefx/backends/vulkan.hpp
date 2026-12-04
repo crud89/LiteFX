@@ -1916,7 +1916,8 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
-        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name = "");
+        /// @param layers The number of layers in the frame buffer's images.
+        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u);
 
         /// @brief Initializes a Vulkan frame buffer.
         ///
@@ -1924,8 +1925,9 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @see @ref IFrameBuffer::allocation_callback_type
-        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "");
+        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u);
 
     private:
         VulkanFrameBuffer(VulkanFrameBuffer&&) noexcept = delete;
@@ -1942,9 +1944,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, StringView name = "") {
-            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, name);
+        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, name, layers);
         }
 
         /// @brief Initializes a Vulkan frame buffer.
@@ -1953,9 +1956,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "") {
-            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, std::move(allocationCallback), name);
+        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, std::move(allocationCallback), name, layers);
         }
 
         // Vulkan frame buffer interface.
@@ -1991,6 +1995,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::getHeight
         size_t getHeight() const noexcept override;
+
+        /// @copydoc IFrameBuffer::layers
+        UInt32 layers() const noexcept override;
 
         /// @copydoc IFrameBuffer::mapRenderTarget(const RenderTarget&, UInt32)
         void mapRenderTarget(const RenderTarget& renderTarget, UInt32 index) override;

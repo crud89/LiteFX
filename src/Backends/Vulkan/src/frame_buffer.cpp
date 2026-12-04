@@ -17,10 +17,11 @@ private:
     WeakPtr<const VulkanDevice> m_device;
 	Size2d m_size;
     Optional<allocation_callback_type> m_allocationCallback;
+    UInt32 m_layers;
 
 public:
-    VulkanFrameBufferImpl(const VulkanDevice& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt) :
-        m_device(device.weak_from_this()), m_size(std::move(renderArea)), m_allocationCallback(std::move(allocationCallback))
+    VulkanFrameBufferImpl(const VulkanDevice& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt, UInt32 layers = 1u) :
+        m_device(device.weak_from_this()), m_size(std::move(renderArea)), m_allocationCallback(std::move(allocationCallback)), m_layers(layers)
 	{
 	}
 
@@ -178,13 +179,13 @@ public:
 // Shared interface.
 // ------------------------------------------------------------------------------------------------
 
-VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name) :
-    StateResource(name), m_impl(device, renderArea)
+VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name, UInt32 layers) :
+    StateResource(name), m_impl(device, renderArea, std::nullopt, layers)
 {
 }
 
-VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name) :
-    StateResource(name), m_impl(device, renderArea, allocationCallback)
+VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name, UInt32 layers) :
+    StateResource(name), m_impl(device, renderArea, allocationCallback, layers)
 {
 }
 
@@ -229,6 +230,11 @@ size_t VulkanFrameBuffer::getWidth() const noexcept
 size_t VulkanFrameBuffer::getHeight() const noexcept
 {
 	return m_impl->m_size.height();
+}
+
+UInt32 VulkanFrameBuffer::layers() const noexcept
+{
+	return m_impl->m_layers;
 }
 
 void VulkanFrameBuffer::mapRenderTarget(const RenderTarget& renderTarget, UInt32 index)
