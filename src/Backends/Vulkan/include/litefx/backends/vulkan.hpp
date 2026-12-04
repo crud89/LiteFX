@@ -1967,23 +1967,26 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Returns the image view for an image at the specified index.
         ///
         /// @param imageIndex The index of the image for which the image view should be returned.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        VkImageView imageView(UInt32 imageIndex) const;
+        VkImageView imageView(UInt32 imageIndex, IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image with the specified name.
         ///
         /// @param imageName The name of the image for which the image view should be returned.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        VkImageView imageView(StringView imageName) const;
+        VkImageView imageView(StringView imageName, IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image mapped to the specified render target.
         ///
         /// @param renderTarget The render target for which to return the image image view.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        VkImageView imageView(const RenderTarget& renderTarget) const;
+        VkImageView imageView(const RenderTarget& renderTarget, IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -2045,6 +2048,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage, ImageDimensions)
         void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
+
+        /// @copydoc IFrameBuffer::createView
+        SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) override;
 
         /// @copydoc IFrameBuffer::resize
         void resize(const Size2d& renderArea) override;

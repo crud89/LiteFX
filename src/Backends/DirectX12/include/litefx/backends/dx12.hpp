@@ -1894,23 +1894,26 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Returns the descriptor handle for an image at the specified index.
         ///
         /// @param imageIndex The index of the image for which the descriptor handle should be returned.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex, IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the descriptor handle for an image with the specified name.
         ///
         /// @param imageName The name of the image for which the descriptor handle should be returned.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName, IFrameBufferView* view = nullptr) const;
         
         /// @brief Returns the descriptor handle for an image mapped to the specified render target.
         ///
         /// @param renderTarget The render target for which to return the image descriptor handle.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget, IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -1972,6 +1975,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage, ImageDimensions)
         void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
+
+        /// @copydoc IFrameBuffer::createView
+        SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) override;
 
         /// @copydoc IFrameBuffer::resize
         void resize(const Size2d& renderArea) override;

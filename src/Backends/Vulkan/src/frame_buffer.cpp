@@ -3,6 +3,51 @@
 using namespace LiteFX::Rendering::Backends;
 
 // ------------------------------------------------------------------------------------------------
+// Frame buffer view.
+// ------------------------------------------------------------------------------------------------
+
+class VulkanFrameBufferView : public IFrameBufferView {
+    friend struct SharedObject::Allocator<VulkanFrameBufferView>;
+
+private:
+    UInt32 m_firstLayer, m_layers;
+    Dictionary<SharedPtr<const IVulkanImage>, VkImageView> m_renderTargetViews{};
+
+private:
+    explicit VulkanFrameBufferView(UInt32 firstLayer, UInt32 layers) :
+        m_firstLayer(firstLayer), m_layers(layers)
+    {
+    }
+
+public:
+    VulkanFrameBufferView(const VulkanFrameBufferView&) = delete;
+    VulkanFrameBufferView(VulkanFrameBufferView&&) noexcept = default;
+    VulkanFrameBufferView& operator=(const VulkanFrameBufferView&) = delete;
+    VulkanFrameBufferView& operator=(VulkanFrameBufferView&&) noexcept = default;
+
+    ~VulkanFrameBufferView() noexcept override = default;
+
+public:
+    static SharedPtr<VulkanFrameBufferView> create(UInt32 firstLayer, UInt32 layers) {
+        return SharedObject::create<VulkanFrameBufferView>(firstLayer, layers);
+    }
+
+public:
+    UInt32 firstLayer() const noexcept override {
+        return m_firstLayer;
+    }
+
+    UInt32 layers() const noexcept override {
+        return m_layers;
+    }
+
+    Dictionary<SharedPtr<const IVulkanImage>, VkImageView>& renderTargetViews() noexcept {
+        return m_renderTargetViews;
+    }
+};
+
+
+// ------------------------------------------------------------------------------------------------
 // Implementation.
 // ------------------------------------------------------------------------------------------------
 
@@ -12,12 +57,13 @@ public:
 
 private:
     Array<SharedPtr<const IVulkanImage>> m_images;
-    Dictionary<SharedPtr<const IVulkanImage>, VkImageView> m_renderTargetHandles;
     Dictionary<UInt64, SharedPtr<const IVulkanImage>> m_mappedRenderTargets;
     WeakPtr<const VulkanDevice> m_device;
 	Size2d m_size;
     Optional<allocation_callback_type> m_allocationCallback;
     UInt32 m_layers;
+    SharedPtr<VulkanFrameBufferView> m_defaultView;
+    Array<WeakPtr<VulkanFrameBufferView>> m_customViews;
 
 public:
     VulkanFrameBufferImpl(const VulkanDevice& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt, UInt32 layers = 1u) :
@@ -25,6 +71,8 @@ public:
 	{
         if (layers == 0u) [[unlikely]]
             throw ArgumentOutOfRangeException("layers", "The number of layers for an image in a frame buffer must be non-zero.");
+        
+        m_defaultView = VulkanFrameBufferView::create(0u, layers);
 	}
 
     VulkanFrameBufferImpl(VulkanFrameBufferImpl&&) noexcept = default;
@@ -62,13 +110,17 @@ private:
 public:
     void cleanup(const VulkanDevice& device) noexcept
     {
-        for (auto view : m_renderTargetHandles | std::views::values)
-            ::vkDestroyImageView(device.handle(), view, nullptr);
+        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); })) {
+            auto& renderTargetHandles = view->renderTargetViews();
 
-        m_renderTargetHandles.clear();
+            for (auto imageView : renderTargetHandles | std::views::values)
+                ::vkDestroyImageView(device.handle(), imageView, nullptr);
+
+            renderTargetHandles.clear();
+        }
     }
 
-	void initialize()
+	void recreateViews()
 	{
         // Check if the device is still valid.
         auto device = m_device.lock();
@@ -76,13 +128,16 @@ public:
         if (device == nullptr) [[unlikely]]
             throw RuntimeException("Cannot allocate frame buffer from a released device instance.");
 
+        // Remove expired views.
+        std::erase_if(m_customViews, [](const auto& view) { return view.expired(); });
+
         // Define a factory callback for an image view.
-        auto getImageView = [&](auto& image) -> std::pair<SharedPtr<const IVulkanImage>, VkImageView> {
+        auto getImageView = [&](SharedPtr<const IVulkanImage>& image, UInt32 firstLayer, UInt32 layers) -> std::pair<SharedPtr<const IVulkanImage>, VkImageView> {
             VkImageViewCreateInfo createInfo = {
                 .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                 .pNext = nullptr,
                 .image = std::as_const(*image).handle(),
-                .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                .viewType = layers == 1 ? VK_IMAGE_VIEW_TYPE_2D : VK_IMAGE_VIEW_TYPE_2D_ARRAY, // TODO: Check if this works if the image is a cube.
                 .format = Vk::getFormat(image->format()),
                 .components = VkComponentMapping {
                     .r = VK_COMPONENT_SWIZZLE_IDENTITY,
@@ -93,8 +148,8 @@ public:
                 .subresourceRange = VkImageSubresourceRange {
                     .baseMipLevel = 0,
                     .levelCount = 1,
-                    .baseArrayLayer = 0,
-                    .layerCount = 1
+                    .baseArrayLayer = firstLayer,
+                    .layerCount = layers
                 }
             };
 
@@ -113,11 +168,19 @@ public:
             return { image, imageView };
         };
 
-        // Destroy the previous image views.
+        auto updateView = [&](SharedPtr<VulkanFrameBufferView> view) {
+            // Create the image views for each image.
+            view->renderTargetViews() = m_images 
+                | std::views::transform([&](auto& image) { return getImageView(image, view->firstLayer(), view->layers()); })
+                | std::ranges::to<Dictionary<SharedPtr<const IVulkanImage>, VkImageView>>();
+        };
+
+
+        // Destroy the previous image views and create new ones.
         this->cleanup(*device);
 
-        // Create the image views for each image.
-        m_renderTargetHandles = m_images | std::views::transform(getImageView) | std::ranges::to<Dictionary<SharedPtr<const IVulkanImage>, VkImageView>>();
+        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); }))
+            updateView(view);
 
 #ifndef NDEBUG
         // Set debug names.
@@ -173,10 +236,32 @@ public:
         m_images = std::move(images);
 
         // Re-initialize to update heaps and descriptors.
-        this->initialize();
+        this->recreateViews();
 
         // Wait for the fence to finish.
         queue.waitFor(fence);
+    }
+
+    VkImageView resolveRenderTargetHandle(SharedPtr<const IVulkanImage> image, IFrameBufferView* frameBufferView) {
+        // Check if the frame buffer view is valid.
+        auto view = [&]() -> SharedPtr<VulkanFrameBufferView> {
+            if (frameBufferView == nullptr)
+                return m_defaultView;
+
+            auto view = dynamic_cast<VulkanFrameBufferView*>(frameBufferView);
+
+            if (view == nullptr) [[unlikely]]
+                throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a Vulkan frame buffer.");
+
+            return view->shared_from_this();
+        }();
+
+        // Check if the view belongs to the frame buffer.
+        if (view != m_defaultView && !std::ranges::contains(m_customViews | std::views::filter([](const auto& weak) { return !weak.expired(); }), view, [](const auto& weak) { return weak.lock(); })) [[unlikely]]
+            throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
+
+        // Resolve the image.
+        return view->renderTargetViews().at(image);
     }
 };
 
@@ -196,30 +281,30 @@ VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& r
 
 VulkanFrameBuffer::~VulkanFrameBuffer() noexcept = default;
 
-VkImageView VulkanFrameBuffer::imageView(UInt32 imageIndex) const
+VkImageView VulkanFrameBuffer::imageView(UInt32 imageIndex, IFrameBufferView* view) const
 {
     if (imageIndex >= m_impl->m_images.size()) [[unlikely]]
         throw ArgumentOutOfRangeException("imageIndex", std::make_pair(0uz, m_impl->m_images.size()), static_cast<size_t>(imageIndex), "The frame buffer does not contain an image at index {0}.", imageIndex);
 
-    return m_impl->m_renderTargetHandles.at(m_impl->m_images[imageIndex]); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+    return m_impl->resolveRenderTargetHandle(m_impl->m_images[imageIndex], view); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 }
 
-VkImageView VulkanFrameBuffer::imageView(StringView imageName) const
+VkImageView VulkanFrameBuffer::imageView(StringView imageName, IFrameBufferView* view) const
 {
     auto nameHash = hash(imageName);
 
     if (auto match = std::ranges::find_if(m_impl->m_images, [nameHash](auto& image) { return hash(image->name()) == nameHash; }); match != m_impl->m_images.end())
-        return m_impl->m_renderTargetHandles.at(*match);
+        return m_impl->resolveRenderTargetHandle(*match, view);
     else
         throw InvalidArgumentException("imageName", "The frame buffer does not contain an image with the name \"{0}\".", imageName);
 }
 
-VkImageView VulkanFrameBuffer::imageView(const RenderTarget& renderTarget) const
+VkImageView VulkanFrameBuffer::imageView(const RenderTarget& renderTarget, IFrameBufferView* view) const
 {
     if (!m_impl->m_mappedRenderTargets.contains(renderTarget.identifier())) [[unlikely]]
         throw InvalidArgumentException("renderTarget", "The frame buffer does not map an image to the provided render target \"{0}\".", renderTarget.name());
 
-    return m_impl->m_renderTargetHandles.at(m_impl->m_mappedRenderTargets[renderTarget.identifier()]);
+    return m_impl->resolveRenderTargetHandle(m_impl->m_mappedRenderTargets[renderTarget.identifier()], view);
 }
 
 const Size2d& VulkanFrameBuffer::size() const noexcept
@@ -334,7 +419,7 @@ void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplin
     auto fence = queue.submit(commandBuffer);
 
     // Re-initialize to reset descriptor heaps and allocate descriptors.
-    m_impl->initialize();
+    m_impl->recreateViews();
 
     // Wait for the fence to finish.
     queue.waitFor(fence);
@@ -377,13 +462,26 @@ void VulkanFrameBuffer::addImage(const String& name, const RenderTarget& renderT
     auto fence = queue.submit(commandBuffer);
 
     // Re-initialize to reset descriptor heaps and allocate descriptors.
-    m_impl->initialize();
+    m_impl->recreateViews();
 
     // Map the render target to the image.
     this->mapRenderTarget(renderTarget, static_cast<UInt32>(index));
 
     // Wait for the fence to finish.
     queue.waitFor(fence);
+}
+
+SharedPtr<IFrameBufferView> VulkanFrameBuffer::createView(UInt32 firstLayer, UInt32 layers)
+{
+    // Create the view instance.
+    auto view = VulkanFrameBufferView::create(firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
+
+    // Store the custom view and recreate all views.
+    m_impl->m_customViews.emplace_back(view);
+    m_impl->recreateViews();
+
+    // Return the view instance.
+    return view;
 }
 
 void VulkanFrameBuffer::resize(const Size2d& renderArea)

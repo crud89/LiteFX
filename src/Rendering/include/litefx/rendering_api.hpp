@@ -7756,6 +7756,38 @@ namespace LiteFX::Rendering {
         virtual SharedPtr<IBuffer> getShaderBindingTable(ShaderBindingTableOffsets& offsets, ShaderBindingGroup groups) const = 0;
     };
 
+    /// @brief A view over a @see IFrameBuffer.
+    /// 
+    /// A frame buffer view can be passed to @ref IRenderPass::begin in order to render into a sub-range of image layers from the frame buffer. Internally, a default frame buffer view that spans all layers
+    /// is created by the frame buffer implicitly, which is used when no frame buffer view is provided when beginning a render pass.
+    ///
+    /// @see IFrameBuffer
+    class LITEFX_RENDERING_API IFrameBufferView : public SharedObject {
+    protected:
+        IFrameBufferView() noexcept = default;
+        IFrameBufferView(IFrameBufferView&&) noexcept = default;
+        IFrameBufferView(const IFrameBufferView&) = delete;
+        IFrameBufferView& operator=(IFrameBufferView&&) noexcept = default;
+        IFrameBufferView& operator=(const IFrameBufferView&) = delete;
+
+    public:
+        /// @brief Releases the frame buffer view.
+        ~IFrameBufferView() noexcept override = default;
+
+    public:
+        /// @brief Returns the first layer covered by the frame buffer view.
+        /// 
+        /// @return The first layer covered by the frame buffer view.
+        virtual UInt32 firstLayer() const noexcept = 0;
+
+        /// @brief Returns the number of layers covered by the frame buffer view.
+        /// 
+        /// @return The number of layers covered by the frame buffer view.
+        virtual UInt32 layers() const noexcept = 0;
+
+        //virtual UInt32 mipLevel() const noexcept = 0;
+    };
+
     /// @brief The interface for a frame buffer.
     ///
     /// A frame buffer is a set of images of equal size, that are used by render targets and/or input attachments in a @ref IRenderPass. When creating a new frame buffer, it is empty by default and needs
@@ -7764,6 +7796,10 @@ namespace LiteFX::Rendering {
     /// the image. Before this resolution process can be successful, the render targets must first be mapped to the images in the frame buffer by calling @ref IFrameBuffer::mapRenderTarget. Calling this
     /// method multiple times will overwrite the mapping. It is also possible to remove a render target mapping by calling @ref IFrameBuffer::unmapRenderTarget. This will result in future attempts to resolve
     /// this render target using the frame buffer instance to fail.
+    /// 
+    /// A frame buffer can store images with multiple layers. This enables scenarios where a render pass wants to render into multiple layers (e.g. cube mapping) or where a render pass is invoked on varying
+    /// layers (e.g. per shadow cascade). By default the render pass renders into all layers of a frame buffer. If a client only wants to render into a sub-range of the layers in a frame buffer, it can do 
+    /// so by creating a @ref IFrameBufferView and passing it to @IRenderPass::begin.
     ///
     /// The images in the frame buffer can be resized by calling @ref IFrameBuffer::resize. As this involves re-creating the images, it is important to properly synchronize resizing with rendering, i.e.,
     /// resizing while a frame is still being rendered is not allowed. Calling @ref IFrameBuffer::resize invokes two events, @ref IFrameBuffer::resizing before the actual resize occurs and @ref
@@ -8118,6 +8154,13 @@ namespace LiteFX::Rendering {
             std::ranges::for_each(renderTargets, [&](auto& renderTarget) { self.addImage(renderTarget.name(), renderTarget, samples, usage, dimensions); });
             return std::forward<TSelf>(self);
         }
+
+        /// @brief Creates a frame buffer view over a range of image layers in the frame buffer.
+        /// 
+        /// @param firstLayer The first layer in the range.
+        /// @param layers The number of layers in the range. The default value of 0 covers all remaining layers (starting from @p firstLayer).
+        /// @return The frame buffer view handle.
+        virtual SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) = 0;
 
         /// @brief Causes the frame buffer to be invalidated and recreated with a new size.
         ///

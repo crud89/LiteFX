@@ -3,6 +3,50 @@
 using namespace LiteFX::Rendering::Backends;
 
 // ------------------------------------------------------------------------------------------------
+// Frame buffer view.
+// ------------------------------------------------------------------------------------------------
+
+class DirectX12FrameBufferView : public IFrameBufferView {
+    friend struct SharedObject::Allocator<DirectX12FrameBufferView>;
+
+private:
+    UInt32 m_firstLayer, m_layers;
+    Dictionary<SharedPtr<const IDirectX12Image>, D3D12_CPU_DESCRIPTOR_HANDLE> m_renderTargetViews{};
+
+private:
+    explicit DirectX12FrameBufferView(UInt32 firstLayer, UInt32 layers) : 
+        m_firstLayer(firstLayer), m_layers(layers)
+    {
+    }
+
+public:
+    DirectX12FrameBufferView(const DirectX12FrameBufferView&) = delete;
+    DirectX12FrameBufferView(DirectX12FrameBufferView&&) noexcept = default;
+    DirectX12FrameBufferView& operator=(const DirectX12FrameBufferView&) = delete;
+    DirectX12FrameBufferView& operator=(DirectX12FrameBufferView&&) noexcept = default;
+
+    ~DirectX12FrameBufferView() noexcept override = default;
+
+public:
+    static SharedPtr<DirectX12FrameBufferView> create(UInt32 firstLayer, UInt32 layers) {
+        return SharedObject::create<DirectX12FrameBufferView>(firstLayer, layers);
+    }
+
+public:
+    UInt32 firstLayer() const noexcept override {
+        return m_firstLayer;
+    }
+
+    UInt32 layers() const noexcept override {
+        return m_layers;
+    }
+
+    Dictionary<SharedPtr<const IDirectX12Image>, D3D12_CPU_DESCRIPTOR_HANDLE>& renderTargetViews() noexcept {
+        return m_renderTargetViews;
+    }
+};
+
+// ------------------------------------------------------------------------------------------------
 // Implementation.
 // ------------------------------------------------------------------------------------------------
 
@@ -14,12 +58,12 @@ private:
     Array<SharedPtr<const IDirectX12Image>> m_images;
     ComPtr<ID3D12DescriptorHeap> m_renderTargetHeap, m_depthStencilHeap;
     Dictionary<UInt64, SharedPtr<const IDirectX12Image>> m_mappedRenderTargets;
-    Dictionary<SharedPtr<const IDirectX12Image>, D3D12_CPU_DESCRIPTOR_HANDLE> m_renderTargetHandles;
-    UInt32 m_renderTargetDescriptorSize{}, m_depthStencilDescriptorSize{};
     Size2d m_size;
     WeakPtr<const DirectX12Device> m_device;
     Optional<allocation_callback_type> m_allocationCallback;
     UInt32 m_layers;
+    SharedPtr<DirectX12FrameBufferView> m_defaultView;
+    Array<WeakPtr<DirectX12FrameBufferView>> m_customViews;
 
 public:
     DirectX12FrameBufferImpl(const DirectX12Device& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt, UInt32 layers = 1u) :
@@ -27,6 +71,8 @@ public:
     {
         if (layers == 0u) [[unlikely]]
             throw ArgumentOutOfRangeException("layers", "The number of layers for an image in a frame buffer must be non-zero.");
+
+        m_defaultView = DirectX12FrameBufferView::create(0u, layers);
     }
 
 private:
@@ -46,7 +92,7 @@ private:
     }
 
 public:
-    void initialize()
+    void recreateViews()
     {
         // Check if the device is still valid.
         auto device = m_device.lock();
@@ -54,67 +100,88 @@ public:
         if (device == nullptr) [[unlikely]]
             throw RuntimeException("Cannot initialize frame buffer for a released device instance.");
 
+        // Remove expired views.
+        std::erase_if(m_customViews, [](const auto& view) { return view.expired(); });
+
         // Create descriptor heaps for RTVs and DSVs. We create a descriptor for binding each singular layer, as well as one for binding all layers.
         UInt32 renderTargets = static_cast<UInt32>(std::ranges::count_if(m_images, [](const auto& image) { return !::hasDepth(image->format()) && !::hasStencil(image->format()); }));
         UInt32 depthStencilTargets = static_cast<UInt32>(m_images.size()) - renderTargets;
 
         D3D12_DESCRIPTOR_HEAP_DESC renderTargetHeapDesc = {
             .Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
-            .NumDescriptors = renderTargets
+            .NumDescriptors = renderTargets + static_cast<UInt32>(renderTargets * m_customViews.size())
         };
 
         D3D12_DESCRIPTOR_HEAP_DESC depthStencilHeapDesc = {
             .Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
-            .NumDescriptors = depthStencilTargets
+            .NumDescriptors = depthStencilTargets + static_cast<UInt32>(depthStencilTargets * m_customViews.size())
         };
 
-        m_renderTargetDescriptorSize = device->handle()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-        m_depthStencilDescriptorSize = device->handle()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+        UInt32 renderTargetDescriptorSize = device->handle()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+        UInt32 depthStencilDescriptorSize = device->handle()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 
         raiseIfFailed(device->handle()->CreateDescriptorHeap(&renderTargetHeapDesc, IID_PPV_ARGS(&m_renderTargetHeap)), "Unable to create render target descriptor heap.");
         CD3DX12_CPU_DESCRIPTOR_HANDLE renderTargetViewDescriptor(m_renderTargetHeap->GetCPUDescriptorHandleForHeapStart());
         raiseIfFailed(device->handle()->CreateDescriptorHeap(&depthStencilHeapDesc, IID_PPV_ARGS(&m_depthStencilHeap)), "Unable to create depth/stencil descriptor heap.");
         CD3DX12_CPU_DESCRIPTOR_HANDLE depthStencilViewDescriptor(m_depthStencilHeap->GetCPUDescriptorHandleForHeapStart());
 
-        // Initialize the output attachments from render targets of the parent render pass.
-        m_renderTargetHandles.clear();
+        auto updateView = [&](SharedPtr<DirectX12FrameBufferView> view) {
+            auto& renderTargetHandles = view->renderTargetViews();
 
-        std::ranges::for_each(m_images, [&, i = 0, device](const auto& image) mutable {
-            // Check if the device supports the multi sampling level for the render target.
-            auto samples = image->samples();
-            auto format = image->format();
+            // Initialize the output attachments from render targets of the parent render pass.
+            renderTargetHandles.clear();
 
-            if (device->maximumMultiSamplingLevel(format) < samples)
-                throw RuntimeException("The image {0} with format {1} does not support {2} samples.", i, format, std::to_underlying(samples));
+            std::ranges::for_each(m_images, [&, i = 0, device](const auto& image) mutable {
+                // Check if the device supports the multi sampling level for the render target.
+                auto samples = image->samples();
+                auto format = image->format();
 
-            for (UInt32 layer{ 0u }; layer < m_layers; ++layer) 
-            {
-                if (::hasDepth(format) || ::hasStencil(format))
+                if (device->maximumMultiSamplingLevel(format) < samples)
+                    throw RuntimeException("The image {0} with format {1} does not support {2} samples.", i, format, std::to_underlying(samples));
+
+                for (UInt32 layer{ 0u }; layer < m_layers; ++layer) 
                 {
-                    D3D12_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc = {
-                        .Format = DX12::getFormat(format),
-                        .ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS,
-                        .Texture2D = { .MipSlice = 0 }
-                    };
+                    if (::hasDepth(format) || ::hasStencil(format))
+                    {
+                        D3D12_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc = { .Format = DX12::getFormat(format) };
 
-                    device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
-                    m_renderTargetHandles[image] = depthStencilViewDescriptor;
-                    depthStencilViewDescriptor = depthStencilViewDescriptor.Offset(static_cast<INT>(m_depthStencilDescriptorSize));
-                }
-                else
-                {
-                    D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = {
-                        .Format = DX12::getFormat(format),
-                        .ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS,
-                        .Texture2D = { .MipSlice = 0, .PlaneSlice = 0 }
-                    };
+                        if (m_layers == 1u) {
+                            depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS;
+                            depthStencilViewDesc.Texture2D = { .MipSlice = 0u };
+                        }
+                        else {
+                            depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2DARRAY : D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
+                            depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers() };
+                        }
 
-                    device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);
-                    m_renderTargetHandles[image] = renderTargetViewDescriptor;
-                    renderTargetViewDescriptor = renderTargetViewDescriptor.Offset(static_cast<INT>(m_renderTargetDescriptorSize));
+                        device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
+                        renderTargetHandles[image] = depthStencilViewDescriptor;
+                        depthStencilViewDescriptor = depthStencilViewDescriptor.Offset(static_cast<INT>(depthStencilDescriptorSize));
+                    }
+                    else
+                    {
+                        D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = { .Format = DX12::getFormat(format) };
+
+                        if (m_layers == 1u) {
+                            renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS;
+                            renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u };
+                        }
+                        else {
+                            renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2DARRAY : D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
+                            renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers(), .PlaneSlice = 0u };
+                        }
+
+                        device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);
+                        renderTargetHandles[image] = renderTargetViewDescriptor;
+                        renderTargetViewDescriptor = renderTargetViewDescriptor.Offset(static_cast<INT>(renderTargetDescriptorSize));
+                    }
                 }
-            }
-        });
+            });
+        };
+
+        // Update all views.
+        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); }))
+            updateView(view);
     }
 
     void resize(const Size2d& renderArea)
@@ -147,7 +214,29 @@ public:
         m_images = std::move(images);
 
         // Re-initialize to update heaps and descriptors.
-        this->initialize();
+        this->recreateViews();
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE resolveRenderTargetHandle(SharedPtr<const IDirectX12Image> image, IFrameBufferView* frameBufferView) {
+        // Check if the frame buffer view is valid.
+        auto view = [&]() -> SharedPtr<DirectX12FrameBufferView> {
+            if (frameBufferView == nullptr)
+                return m_defaultView;
+
+            auto view = dynamic_cast<DirectX12FrameBufferView*>(frameBufferView);
+
+            if (view == nullptr) [[unlikely]]
+                throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a DirectX 12 frame buffer.");
+
+            return view->shared_from_this();
+        }();
+
+        // Check if the view belongs to the frame buffer.
+        if (view != m_defaultView && !std::ranges::contains(m_customViews | std::views::filter([](const auto& weak) { return !weak.expired(); }), view, [](const auto& weak) { return weak.lock(); })) [[unlikely]]
+            throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
+
+        // Resolve the image.
+        return view->renderTargetViews().at(image);
     }
 };
 
@@ -158,41 +247,39 @@ public:
 DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name, UInt32 layers) :
     StateResource(name), m_impl(device, renderArea, std::nullopt, layers)
 {
-    m_impl->initialize();
 }
 
 DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name, UInt32 layers) :
     StateResource(name), m_impl(device, renderArea, allocationCallback, layers)
 {
-    m_impl->initialize();
 }
 
 DirectX12FrameBuffer::~DirectX12FrameBuffer() noexcept = default;
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(UInt32 imageIndex) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(UInt32 imageIndex, IFrameBufferView* view) const
 {
     if (imageIndex >= m_impl->m_images.size()) [[unlikely]]
         throw ArgumentOutOfRangeException("imageIndex", std::make_pair(0uz, m_impl->m_images.size()), static_cast<size_t>(imageIndex), "The frame buffer does not contain an image at index {0}.", imageIndex);
 
-    return m_impl->m_renderTargetHandles.at(m_impl->m_images[imageIndex]); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+    return m_impl->resolveRenderTargetHandle(m_impl->m_images[imageIndex], view); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(StringView imageName) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(StringView imageName, IFrameBufferView* view) const
 {
     auto nameHash = hash(imageName);
 
     if (auto match = std::ranges::find_if(m_impl->m_images, [nameHash](auto& image) { return hash(image->name()) == nameHash; }); match != m_impl->m_images.end())
-        return m_impl->m_renderTargetHandles.at(*match);
+        return m_impl->resolveRenderTargetHandle(*match, view);
     else
         throw InvalidArgumentException("imageName", "The frame buffer does not contain an image with the name \"{0}\".", imageName);
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(const RenderTarget& renderTarget) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(const RenderTarget& renderTarget, IFrameBufferView* view) const
 {
     if (!m_impl->m_mappedRenderTargets.contains(renderTarget.identifier())) [[unlikely]]
         throw InvalidArgumentException("renderTarget", "The frame buffer does not map an image to the provided render target \"{0}\".", renderTarget.name());
 
-    return m_impl->m_renderTargetHandles.at(m_impl->m_mappedRenderTargets[renderTarget.identifier()]);
+    return m_impl->resolveRenderTargetHandle(m_impl->m_mappedRenderTargets[renderTarget.identifier()], view);
 }
 
 const Size2d& DirectX12FrameBuffer::size() const noexcept
@@ -241,6 +328,7 @@ void DirectX12FrameBuffer::mapRenderTarget(const RenderTarget& renderTarget, Str
 void DirectX12FrameBuffer::unmapRenderTarget(const RenderTarget& renderTarget) noexcept
 {
     m_impl->m_mappedRenderTargets.erase(renderTarget.identifier());
+    m_impl->recreateViews();
 }
 
 const Array<SharedPtr<const IDirectX12Image>>& DirectX12FrameBuffer::images() const
@@ -298,7 +386,7 @@ void DirectX12FrameBuffer::addImage(const String& name, Format format, MultiSamp
     m_impl->m_images.push_back(m_impl->createImage(*device, nameHash, m_impl->m_size, usage, format, samples, dimensions, name));
 
     // Re-initialize to reset descriptor heaps and allocate descriptors.
-    m_impl->initialize();
+    m_impl->recreateViews();
 }
 
 void DirectX12FrameBuffer::addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
@@ -328,10 +416,23 @@ void DirectX12FrameBuffer::addImage(const String& name, const RenderTarget& rend
     m_impl->m_images.push_back(m_impl->createImage(*device, nameHash, m_impl->m_size, usage, renderTarget.format(), samples, dimensions, name));
 
     // Re-initialize to reset descriptor heaps and allocate descriptors.
-    m_impl->initialize();
+    m_impl->recreateViews();
 
     // Map the render target to the image.
     this->mapRenderTarget(renderTarget, static_cast<UInt32>(index));
+}
+
+SharedPtr<IFrameBufferView> DirectX12FrameBuffer::createView(UInt32 firstLayer, UInt32 layers)
+{
+    // Create the view instance.
+    auto view = DirectX12FrameBufferView::create(firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
+
+    // Store the custom view and recreate all views.
+    m_impl->m_customViews.emplace_back(view);
+    m_impl->recreateViews();
+    
+    // Return the view instance.
+    return view;
 }
 
 void DirectX12FrameBuffer::resize(const Size2d& renderArea)
