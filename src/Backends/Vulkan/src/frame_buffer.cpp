@@ -357,6 +357,7 @@ void VulkanFrameBuffer::mapRenderTarget(const RenderTarget& renderTarget, String
 void VulkanFrameBuffer::unmapRenderTarget(const RenderTarget& renderTarget) noexcept
 {
     m_impl->m_mappedRenderTargets.erase(renderTarget.identifier());
+    m_impl->recreateViews();
 }
 
 const Array<SharedPtr<const IVulkanImage>>& VulkanFrameBuffer::images() const
