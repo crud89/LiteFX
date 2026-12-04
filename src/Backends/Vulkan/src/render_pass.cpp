@@ -23,6 +23,7 @@ private:
     Dictionary<const IVulkanImage*, VkImageView> m_swapChainViews;
     UInt32 m_secondaryCommandBufferCount = 0;
     SharedPtr<const VulkanFrameBuffer> m_activeFrameBuffer = nullptr;
+    SharedPtr<const IFrameBufferView> m_activeFrameBufferView = nullptr;
     const RenderTarget* m_presentTarget = nullptr;
     const RenderTarget* m_depthStencilTarget = nullptr;
     Optional<DescriptorBindingPoint> m_inputAttachmentSamplerBinding{ };
@@ -231,8 +232,9 @@ public:
         if (m_activeFrameBuffer != nullptr) [[unlikely]]
             throw RuntimeException("Unable to begin a render pass, that is already running. End the current pass first.");
 
-        // Register the frame buffer.
+        // Register the frame buffer and store the view.
         registerFrameBuffer(renderPass, frameBuffer);
+        m_activeFrameBufferView = view;
 
         try
         {
@@ -283,7 +285,11 @@ public:
             });
 
             std::ranges::for_each(m_inputAttachments, [&](const RenderPassDependency& dependency) {
-                inputAttachmentBarrier.transition(frameBuffer[dependency.renderTarget()], accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+                // Only transition the layers covered by the active view, but all planes (the range overload only transitions a single plane).
+                auto& image = frameBuffer[dependency.renderTarget()]; // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+
+                for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+                    inputAttachmentBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, plane, accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource);
             });
 
             primaryCommandBuffer.barrier(renderTargetBarrier);
@@ -332,6 +338,7 @@ public:
         catch (...)
         {
             m_activeFrameBuffer.reset();
+            m_activeFrameBufferView.reset();
             m_external = false;
             throw;
         }
@@ -381,6 +388,11 @@ const VulkanDevice& VulkanRenderPass::device() const noexcept
 SharedPtr<const VulkanFrameBuffer> VulkanRenderPass::activeFrameBuffer() const noexcept
 {
     return m_impl->m_activeFrameBuffer;
+}
+
+SharedPtr<const IFrameBufferView> VulkanRenderPass::activeFrameBufferView() const noexcept
+{
+    return m_impl->m_activeFrameBufferView;
 }
 
 const VulkanQueue& VulkanRenderPass::commandQueue() const noexcept
@@ -554,7 +566,10 @@ UInt64 VulkanRenderPass::end() const
         });
 
         std::ranges::for_each(m_impl->m_inputAttachments, [&](const RenderPassDependency& dependency) {
-            endBarrier.transition(frameBuffer[dependency.renderTarget()], ResourceAccess::ShaderRead, ResourceAccess::Common, ImageLayout::ShaderResource, ImageLayout::Common);
+            auto& image = frameBuffer[dependency.renderTarget()];
+
+            for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, plane, ResourceAccess::ShaderRead, ResourceAccess::Common, ImageLayout::ShaderResource, ImageLayout::Common);
         });
         // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 
@@ -578,6 +593,7 @@ UInt64 VulkanRenderPass::end() const
 
     // Reset the frame and active command buffers.
     m_impl->m_activeFrameBuffer = nullptr;
+    m_impl->m_activeFrameBufferView = nullptr;
     m_impl->m_activeCommandBuffer = nullptr;
     m_impl->m_external = false;
 

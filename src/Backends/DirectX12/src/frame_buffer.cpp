@@ -428,7 +428,7 @@ SharedPtr<IFrameBufferView> DirectX12FrameBuffer::createView(UInt32 firstLayer, 
     if (firstLayer >= m_impl->m_layers) [[unlikely]]
         throw ArgumentOutOfRangeException("firstLayer", std::make_pair<UInt32>(0u, m_impl->m_layers), firstLayer, "The first layer index was out of range.");
 
-    if (layers != 0u && firstLayer + layers > m_impl->m_layers) [[unlikely]]
+    if (layers != 0u && layers > m_impl->m_layers - firstLayer) [[unlikely]]
         throw ArgumentOutOfRangeException("layers", std::make_pair<UInt32>(0u, m_impl->m_layers - firstLayer), layers, "The number of layers was out of range for the provided first layer.");
 
     // Create the view instance.

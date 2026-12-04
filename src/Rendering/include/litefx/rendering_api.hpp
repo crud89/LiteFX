@@ -5435,10 +5435,16 @@ namespace LiteFX::Rendering {
 
         /// @brief Creates a descriptor binding for an input attachment.
         /// 
+        /// If the image has multiple layers, the input attachment is bound as an array view over the bound layers, even if only a single layer is bound. Shaders should declare input attachments 
+        /// of layered images as arrays and address the layers relative to @p firstLayer (i.e., read index 0 if a single layer is bound). Cube images are bound as 2D array views, so that a 
+        /// sub-range of their faces can be bound.
+        /// 
         /// @param image The image that stores the input attachment to bind.
+        /// @param firstLayer The index of the first layer to bind.
+        /// @param layers The number of layers to bind. The default value of 0 binds all remaining layers, starting from @p firstLayer.
         /// @return The descriptor binding. 
-        [[nodiscard]] static constexpr DescriptorBinding inputAttachment(const IImage& image) noexcept {
-            return { .resource = std::cref(image) };
+        [[nodiscard]] static constexpr DescriptorBinding inputAttachment(const IImage& image, UInt32 firstLayer = 0, UInt32 layers = 0) noexcept {
+            return { .resource = std::cref(image), .firstElement = firstLayer, .elements = layers };
         }
 
         /// @brief Creates a descriptor binding for a sampler state.
@@ -8241,6 +8247,16 @@ namespace LiteFX::Rendering {
         inline SharedPtr<const IFrameBuffer> activeFrameBuffer() const noexcept {
             return this->getActiveFrameBuffer();
         }
+
+        /// @brief Returns the frame buffer view the render pass has been started with.
+        ///
+        /// The view is the one passed to @ref begin. If no view has been passed to @ref begin (i.e., the render pass renders into all layers of the frame buffer), or if the render pass has not been
+        /// started, the method returns `nullptr`.
+        ///
+        /// @return A pointer to the currently active frame buffer view, or `nullptr`, if the render pass renders into all layers of the active frame buffer or has not been started.
+        /// @see @ref begin
+        /// @see @ref activeFrameBuffer
+        virtual SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept = 0;
 
         /// @brief Returns the command queue, the render pass is executing on or `nullptr`, if the queue has already been released.
         ///

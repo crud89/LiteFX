@@ -295,10 +295,15 @@ namespace LiteFX::Rendering::Backends {
                 }
             }
 
-            switch (image.dimensions())
+            // Input attachments of cube images are bound as 2D array views, as they may only cover a sub-range of the faces (e.g., when rendering a single face from a frame buffer view). Note 
+            // that non-array views cannot address a non-zero array slice, so whether or not a view is an array view only depends on the image (not the number of bound layers).
+            bool arrayView = image.layers() > 1;
+            auto dimensions = type == DescriptorType::InputAttachment && image.dimensions() == ImageDimensions::CUBE ? ImageDimensions::DIM_2 : image.dimensions();
+
+            switch (dimensions)
             {
             case ImageDimensions::DIM_1:
-                if (image.layers() == 1)
+                if (!arrayView)
                 {
                     textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1D;
                     textureView.Texture1D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .ResourceMinLODClamp = 0 };
@@ -313,7 +318,7 @@ namespace LiteFX::Rendering::Backends {
             case ImageDimensions::DIM_2:
                 if (image.samples() == MultiSamplingLevel::x1)
                 {
-                    if (image.layers() == 1)
+                    if (!arrayView)
                     {
                         textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
                         textureView.Texture2D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .PlaneSlice = 0, .ResourceMinLODClamp = 0 };
@@ -326,7 +331,7 @@ namespace LiteFX::Rendering::Backends {
                 }
                 else
                 {
-                    if (image.layers() == 1)
+                    if (!arrayView)
                     {
                         textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS;
                         textureView.Texture2DMS = { };

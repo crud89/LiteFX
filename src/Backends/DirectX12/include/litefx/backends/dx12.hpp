@@ -2138,6 +2138,9 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc RenderPass::activeFrameBuffer
         SharedPtr<const DirectX12FrameBuffer> activeFrameBuffer() const noexcept override;
 
+        /// @copydoc IRenderPass::activeFrameBufferView
+        SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept override;
+
         /// @copydoc RenderPass::commandQueue
         const DirectX12Queue& commandQueue() const noexcept override;
 

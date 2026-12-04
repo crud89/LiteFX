@@ -28,6 +28,7 @@ private:
     bool m_external{ false };
     UInt32 m_secondaryCommandBufferCount = 0;
     SharedPtr<const DirectX12FrameBuffer> m_activeFrameBuffer = nullptr;
+    SharedPtr<const IFrameBufferView> m_activeFrameBufferView = nullptr;
     RenderPassContext m_activeContext;
     const RenderTarget* m_presentTarget = nullptr;
     const RenderTarget* m_depthStencilTarget = nullptr;
@@ -188,8 +189,9 @@ public:
         if (m_activeFrameBuffer != nullptr) [[unlikely]]
             throw RuntimeException("Unable to begin a render pass, that is already running. End the current pass first.");
 
-        // Register the frame buffer.
+        // Register the frame buffer and store the view.
         registerFrameBuffer(renderPass, frameBuffer);
+        m_activeFrameBufferView = view;
 
         try
         {
@@ -222,7 +224,11 @@ public:
             });
 
             std::ranges::for_each(m_inputAttachments, [&](const RenderPassDependency& dependency) {
-                inputAttachmentBarrier.transition(frameBuffer[dependency.renderTarget()], accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+                // Only transition the layers covered by the active view, but all planes.
+                auto& image = frameBuffer[dependency.renderTarget()]; // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+
+                for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+                    inputAttachmentBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, plane, accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource);
             });
 
             commandBuffer.barrier(renderTargetBarrier);
@@ -261,6 +267,7 @@ public:
         catch (...)
         {
             m_activeFrameBuffer.reset();
+            m_activeFrameBufferView.reset();
             m_external = false;
             throw;
         }
@@ -310,6 +317,11 @@ const DirectX12Device& DirectX12RenderPass::device() const noexcept
 SharedPtr<const DirectX12FrameBuffer> DirectX12RenderPass::activeFrameBuffer() const noexcept
 {
     return m_impl->m_activeFrameBuffer;
+}
+
+SharedPtr<const IFrameBufferView> DirectX12RenderPass::activeFrameBufferView() const noexcept
+{
+    return m_impl->m_activeFrameBufferView;
 }
 
 const DirectX12Queue& DirectX12RenderPass::commandQueue() const noexcept 
@@ -498,7 +510,10 @@ UInt64 DirectX12RenderPass::end() const
     });
 
     std::ranges::for_each(m_impl->m_inputAttachments, [&](const RenderPassDependency& dependency) {
-        inputAttachmentBarrier.transition(frameBuffer[dependency.renderTarget()], ResourceAccess::ShaderRead, accessAfter, ImageLayout::ShaderResource, ImageLayout::Common); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+        auto& image = frameBuffer[dependency.renderTarget()]; // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+
+        for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+            inputAttachmentBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, plane, ResourceAccess::ShaderRead, accessAfter, ImageLayout::ShaderResource, ImageLayout::Common);
     });
 
     // Execute the barriers.
@@ -530,6 +545,7 @@ UInt64 DirectX12RenderPass::end() const
 
     // Reset the frame buffer.
     m_impl->m_activeFrameBuffer = nullptr;
+    m_impl->m_activeFrameBufferView = nullptr;
     m_impl->m_activeCommandBuffer = nullptr;
     m_impl->m_external = false;
 

@@ -2207,6 +2207,9 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc RenderPass::activeFrameBuffer
         SharedPtr<const VulkanFrameBuffer> activeFrameBuffer() const noexcept override;
 
+        /// @copydoc IRenderPass::activeFrameBufferView
+        SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept override;
+
         /// @copydoc RenderPass::commandQueue
         const VulkanQueue& commandQueue() const noexcept override;
 

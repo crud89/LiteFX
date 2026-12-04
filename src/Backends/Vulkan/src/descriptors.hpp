@@ -128,15 +128,22 @@ namespace LiteFX::Rendering::Backends {
         if (type == DescriptorType::RWTexture && !device.supportsStorageImageFormat(image.format())) [[unlikely]]
             throw InvalidArgumentException("image", "The device does not support the format {0} to be bound onto a writable image descriptor.", image.format());
 
-        const UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
-        const UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;
-        const auto imageLayers = image.layers();
-        const auto imageDimensions = image.dimensions();
+        UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
+        UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;
+        auto imageLayers = image.layers();
+        auto imageDimensions = image.dimensions();
+
+        // Input attachments of cube images are bound as 2D array views, as they may only cover a sub-range of the faces (e.g., when rendering a single face from a frame buffer view). Whether or not a 
+        // view is an array view only depends on the image (not the number of bound layers), so that shaders declare the same resource type in both backends (D3D12 cannot address a non-zero array 
+        // slice through a non-array view).
+        auto viewType = type == DescriptorType::InputAttachment && imageDimensions == ImageDimensions::CUBE ?
+            Vk::getImageViewType(ImageDimensions::DIM_2, imageLayers) :
+            Vk::getImageViewType(imageDimensions, imageLayers);
 
         VkImageViewCreateInfo imageViewDesc = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
             .image = image.handle(),
-            .viewType = Vk::getImageViewType(imageDimensions, imageLayers),
+            .viewType = viewType,
             .format = Vk::getFormat(image.format()),
             .components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY },
             .subresourceRange = { 
