@@ -172,11 +172,11 @@ public:
 
                     if (m_layers == 1u) {
                         depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS;
-                        depthStencilViewDesc.Texture2D = { .MipSlice = 0u };
+                        depthStencilViewDesc.Texture2D = { .MipSlice = 0u }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
                     else {
                         depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2DARRAY : D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
-                        depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() };
+                        depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
 
                     device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
@@ -189,11 +189,11 @@ public:
 
                     if (m_layers == 1u) {
                         renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS;
-                        renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u };
+                        renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
                     else {
                         renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2DARRAY : D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
-                        renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() };
+                        renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
 
                     device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);
@@ -204,7 +204,7 @@ public:
         };
 
         // Update all views.
-        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); }))
+        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); })) // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
             updateView(view);
     }
 
@@ -396,7 +396,7 @@ const IDirectX12Image& DirectX12FrameBuffer::resolveImage(UInt64 hash) const
 void DirectX12FrameBuffer::addImage(const String& name, Format format, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
     // Validate cube-map frame buffer layout.
-    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
         throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
 
     // Reject DIM_1 and DIM_3 images.
@@ -425,7 +425,7 @@ void DirectX12FrameBuffer::addImage(const String& name, Format format, MultiSamp
 void DirectX12FrameBuffer::addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
     // Validate cube-map frame buffer layout.
-    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
         throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
 
     // Reject DIM_1 and DIM_3 images.

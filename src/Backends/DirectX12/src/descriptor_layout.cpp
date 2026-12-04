@@ -19,10 +19,11 @@ private:
     UInt32 m_descriptors;
     SharedPtr<const IDirectX12Sampler> m_staticSampler{};
     bool m_local, m_unbounded;
+    DescriptorImageLayout m_imageLayout;
 
 public:
-    DirectX12DescriptorLayoutImpl(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-        m_elementSize(elementSize), m_binding(binding), m_descriptorType(type), m_descriptors(descriptors), m_local(local), m_unbounded(unbounded)
+    DirectX12DescriptorLayoutImpl(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
+        m_elementSize(elementSize), m_binding(binding), m_descriptorType(type), m_imageLayout(imageLayout), m_descriptors(descriptors), m_local(local), m_unbounded(unbounded)
     {
         switch (m_descriptorType)
         {
@@ -49,7 +50,7 @@ public:
     }
 
     DirectX12DescriptorLayoutImpl(const IDirectX12Sampler& staticSampler, UInt32 binding, bool local) :
-        DirectX12DescriptorLayoutImpl(DescriptorType::Sampler, binding, 0, 1, false, local)
+        DirectX12DescriptorLayoutImpl(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0, 1, false, local)
     {
         m_staticSampler = DirectX12Sampler::copy(staticSampler);
     }
@@ -60,7 +61,12 @@ public:
 // ------------------------------------------------------------------------------------------------
 
 DirectX12DescriptorLayout::DirectX12DescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-    m_impl(type, binding, elementSize, descriptors, unbounded, local)
+    DirectX12DescriptorLayout(type, binding, elementSize, DescriptorImageLayout::None, descriptors, unbounded, local)
+{
+}
+
+DirectX12DescriptorLayout::DirectX12DescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, DescriptorImageLayout imageLayout, UInt32 descriptors, bool unbounded, bool local) :
+    m_impl(type, imageLayout, binding, elementSize, descriptors, unbounded, local)
 {
 }
 
@@ -103,6 +109,11 @@ UInt32 DirectX12DescriptorLayout::binding() const noexcept
 BufferType DirectX12DescriptorLayout::type() const noexcept
 {
     return m_impl->m_bufferType;
+}
+
+DescriptorImageLayout DirectX12DescriptorLayout::imageLayout() const noexcept
+{
+    return m_impl->m_imageLayout;
 }
 
 DescriptorType DirectX12DescriptorLayout::descriptorType() const noexcept

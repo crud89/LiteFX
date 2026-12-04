@@ -27,7 +27,7 @@ public:
     VulkanFrameBufferView& operator=(const VulkanFrameBufferView&) = delete;
     VulkanFrameBufferView& operator=(VulkanFrameBufferView&&) noexcept = delete;
 
-    ~VulkanFrameBufferView() override {
+    ~VulkanFrameBufferView() override { // NOLINT(bugprone-exception-escape)
         auto device = m_device.lock();
 
         if (device != nullptr)
@@ -184,7 +184,7 @@ public:
                 | std::ranges::to<Dictionary<SharedPtr<const IVulkanImage>, VkImageView>>();
         };
 
-        updateView(view);
+        updateView(std::move(view));
     }
 
 	void recreateViews()
@@ -199,7 +199,7 @@ public:
         std::erase_if(m_customViews, [](const auto& view) { return view.expired(); });
         
         // Update all views.
-        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); }))
+        for (auto view : std::views::iota(std::size_t{ 0 }, m_customViews.size() + 1) | std::views::transform([&](std::size_t i) { return i == 0 ? m_defaultView : m_customViews[i - 1].lock(); })) // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
             recreateView(*device, view);
 
 #ifndef NDEBUG
@@ -417,7 +417,7 @@ const IVulkanImage& VulkanFrameBuffer::resolveImage(UInt64 hash) const
 void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
     // Validate cube-map frame buffer layout.
-    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
         throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
 
     // Reject DIM_1 and DIM_3 images.
@@ -458,7 +458,7 @@ void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplin
 void VulkanFrameBuffer::addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
     // Validate cube-map frame buffer layout.
-    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
         throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
 
     // Reject DIM_1 and DIM_3 images.

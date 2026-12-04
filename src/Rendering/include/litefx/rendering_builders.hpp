@@ -1009,12 +1009,13 @@ namespace LiteFX::Rendering {
         /// @brief Creates a descriptor to the descriptor set layout.
         ///
         /// @param type The type of the descriptor.
+        /// @param imageLayout The image layout of the descriptor, i.e., how the shader accesses the bound image. Ignored for descriptors that do not bind images.
         /// @param binding The binding point for the descriptor.
         /// @param descriptorSize The size of a single descriptor.
         /// @param descriptors The number of descriptors to bind.
         /// @param unbounded `true` if the descriptor should define an unbounded array and `false` otherwise.
         /// @return The descriptor layout instance.
-        constexpr virtual descriptor_layout_type makeDescriptor(DescriptorType type, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded) = 0;
+        constexpr virtual descriptor_layout_type makeDescriptor(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded) = 0;
 
         /// @brief Creates a static sampler for the descriptor bound to @p binding.
         ///
@@ -1049,9 +1050,10 @@ namespace LiteFX::Rendering {
         /// @param descriptorSize The size of a single descriptor.
         /// @param descriptors The number of descriptors to bind.
         /// @param unbounded `true` if the descriptor should define an unbounded array and `false` otherwise.
+        /// @param imageLayout The image layout of the descriptor, i.e., how the shader accesses the bound image. Ignored for descriptors that do not bind images.
         template <typename TSelf>
-        [[nodiscard]] constexpr auto withDescriptor(this TSelf&& self, DescriptorType type, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors = 1, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(type, binding, descriptorSize, descriptors, unbounded)));
+        [[nodiscard]] constexpr auto withDescriptor(this TSelf&& self, DescriptorType type, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors = 1, bool unbounded = false, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) -> TSelf&& {
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(type, imageLayout, binding, descriptorSize, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 
@@ -1080,7 +1082,7 @@ namespace LiteFX::Rendering {
         /// @param descriptorSize The size of a single descriptor.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withConstantBuffer(this TSelf&& self, UInt32 binding, UInt32 descriptorSize) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::ConstantBuffer, binding, descriptorSize, 1u, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::ConstantBuffer, DescriptorImageLayout::None, binding, descriptorSize, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1095,7 +1097,7 @@ namespace LiteFX::Rendering {
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withConstantBufferArray(this TSelf&& self, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::ConstantBuffer, binding, descriptorSize, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::ConstantBuffer, DescriptorImageLayout::None, binding, descriptorSize, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 
@@ -1105,7 +1107,7 @@ namespace LiteFX::Rendering {
         /// @param writable `true`, if the buffer should be writable.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withBuffer(this TSelf&& self, UInt32 binding, bool writable = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWBuffer : DescriptorType::Buffer, binding, 0u, 1u, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWBuffer : DescriptorType::Buffer, DescriptorImageLayout::None, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1119,7 +1121,7 @@ namespace LiteFX::Rendering {
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withBufferArray(this TSelf&& self, UInt32 binding, UInt32 descriptors = 1, bool writable = false, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWBuffer : DescriptorType::Buffer, binding, 0, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWBuffer : DescriptorType::Buffer, DescriptorImageLayout::None, binding, 0, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 
@@ -1129,7 +1131,7 @@ namespace LiteFX::Rendering {
         /// @param writable `true`, if the buffer should be writable.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withStructuredBuffer(this TSelf&& self, UInt32 binding, bool writable = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWStructuredBuffer : DescriptorType::StructuredBuffer, binding, 0u, 1u, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWStructuredBuffer : DescriptorType::StructuredBuffer, DescriptorImageLayout::None, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1143,7 +1145,7 @@ namespace LiteFX::Rendering {
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withStructuredBufferArray(this TSelf&& self, UInt32 binding, UInt32 descriptors = 1, bool writable = false, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWStructuredBuffer : DescriptorType::StructuredBuffer, binding, 0, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWStructuredBuffer : DescriptorType::StructuredBuffer, DescriptorImageLayout::None, binding, 0, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 
@@ -1153,7 +1155,7 @@ namespace LiteFX::Rendering {
         /// @param writable `true`, if the buffer should be writable.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withByteAddressBuffer(this TSelf&& self, UInt32 binding, bool writable = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWByteAddressBuffer : DescriptorType::ByteAddressBuffer, binding, 0u, 1u, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWByteAddressBuffer : DescriptorType::ByteAddressBuffer, DescriptorImageLayout::None, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1167,40 +1169,73 @@ namespace LiteFX::Rendering {
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withByteAddressBufferArray(this TSelf&& self, UInt32 binding, UInt32 descriptors = 1, bool writable = false, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWByteAddressBuffer : DescriptorType::ByteAddressBuffer, binding, 0, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWByteAddressBuffer : DescriptorType::ByteAddressBuffer, DescriptorImageLayout::None, binding, 0, descriptors, unbounded)));
+            return std::forward<TSelf>(self);
+        }
+
+        /// @brief Adds an image/texture descriptor, that is accessed as a 2D texture (@ref DescriptorImageLayout::Texture2D).
+        ///
+        /// @param binding The binding point or register index of the descriptor.
+        /// @param writable `true`, if the image should be writable.
+        template <typename TSelf>
+        [[nodiscard]] constexpr auto withTexture(this TSelf&& self, UInt32 binding, bool writable = false) -> TSelf&& {
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, DescriptorImageLayout::Texture2D, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
         /// @brief Adds an image/texture descriptor.
         ///
         /// @param binding The binding point or register index of the descriptor.
-        /// @param writable `true`, if the buffer should be writable.
+        /// @param imageLayout The image layout of the descriptor, i.e., how the shader accesses the bound image.
+        /// @param writable `true`, if the image should be writable.
         template <typename TSelf>
-        [[nodiscard]] constexpr auto withTexture(this TSelf&& self, UInt32 binding, bool writable = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, binding, 0u, 1u, false)));
+        [[nodiscard]] constexpr auto withTexture(this TSelf&& self, UInt32 binding, DescriptorImageLayout imageLayout, bool writable = false) -> TSelf&& {
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, imageLayout, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
-        /// @brief Adds an image/texture descriptor.
+        /// @brief Adds an array of image/texture descriptors, that are accessed as 2D textures.
         ///
         /// If the @p unbounded is set to `true`, the @p descriptors parameter defines the upper limit for the number of descriptors in the runtime array.
         ///
+        /// Note that this defines an array of descriptors (e.g., `Texture2D textures[4]`), rather than a single descriptor that binds an array image (e.g., `Texture2DArray texture`).
+        ///
         /// @param binding The binding point or register index of the descriptor.
         /// @param descriptors The number of descriptors in the array.
-        /// @param writable `true`, if the buffer should be writable.
+        /// @param writable `true`, if the images should be writable.
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withTextureArray(this TSelf&& self, UInt32 binding, UInt32 descriptors = 1, bool writable = false, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, binding, 0, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, DescriptorImageLayout::Texture2D, binding, 0, descriptors, unbounded)));
+            return std::forward<TSelf>(self);
+        }
+
+        /// @brief Adds an array of image/texture descriptors.
+        ///
+        /// If the @p unbounded is set to `true`, the @p descriptors parameter defines the upper limit for the number of descriptors in the runtime array.
+        ///
+        /// Note that this defines an array of descriptors (e.g., `Texture2DArray textures[4]` for @ref DescriptorImageLayout::Texture2DArray).
+        ///
+        /// @param binding The binding point or register index of the descriptor.
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images.
+        /// @param descriptors The number of descriptors in the array.
+        /// @param writable `true`, if the images should be writable.
+        /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
+        template <typename TSelf>
+        [[nodiscard]] constexpr auto withTextureArray(this TSelf&& self, UInt32 binding, DescriptorImageLayout imageLayout, UInt32 descriptors = 1, bool writable = false, bool unbounded = false) -> TSelf&& {
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(writable ? DescriptorType::RWTexture : DescriptorType::Texture, imageLayout, binding, 0, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 
         /// @brief Adds an input attachment descriptor.
         ///
+        /// Note that input attachments of layered frame buffers must be accessed as arrays, so @p imageLayout must be set to @ref DescriptorImageLayout::Texture2DArray.
+        ///
         /// @param binding The binding point or register index of the descriptor.
+        /// @param imageLayout The image layout of the descriptor, i.e., how the shader accesses the input attachment.
         template <typename TSelf>
-        [[nodiscard]] constexpr auto withInputAttachment(this TSelf&& self, UInt32 binding) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::InputAttachment, binding, 0, false)));
+        [[nodiscard]] constexpr auto withInputAttachment(this TSelf&& self, UInt32 binding, DescriptorImageLayout imageLayout = DescriptorImageLayout::Texture2D) -> TSelf&& {
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::InputAttachment, imageLayout, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1211,7 +1246,7 @@ namespace LiteFX::Rendering {
         /// @param binding The binding point or register index of the descriptor.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withAccelerationStructure(this TSelf&& self, UInt32 binding) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::AccelerationStructure, binding, 0, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::AccelerationStructure, DescriptorImageLayout::None, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1220,7 +1255,7 @@ namespace LiteFX::Rendering {
         /// @param binding The binding point or register index of the descriptor.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withSampler(this TSelf&& self, UInt32 binding) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::Sampler, binding, 0u, 1u, false)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0u, 1u, false)));
             return std::forward<TSelf>(self);
         }
 
@@ -1233,7 +1268,7 @@ namespace LiteFX::Rendering {
         /// @param unbounded `true` if the descriptor should define an unbounded array, `false` otherwise.
         template <typename TSelf>
         [[nodiscard]] constexpr auto withSamplerArray(this TSelf&& self, UInt32 binding, UInt32 descriptors = 1, bool unbounded = false) -> TSelf&& {
-            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::Sampler, binding, 0, descriptors, unbounded)));
+            self.m_state.descriptorLayouts.push_back(std::move(static_cast<DescriptorSetLayoutBuilder&>(self).makeDescriptor(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0, descriptors, unbounded)));
             return std::forward<TSelf>(self);
         }
 

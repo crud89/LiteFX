@@ -183,7 +183,7 @@ public:
         return m_secondaryCommandBuffers.at(static_cast<const IFrameBuffer*>(&frameBuffer));
     }
 
-    void begin(const DirectX12RenderPass& renderPass, const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, bool external, SharedPtr<const IFrameBufferView> view)
+    void begin(const DirectX12RenderPass& renderPass, const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, bool external, const SharedPtr<const IFrameBufferView>& view)
     {
         // Only begin, if we are currently not running.
         if (m_activeFrameBuffer != nullptr) [[unlikely]]

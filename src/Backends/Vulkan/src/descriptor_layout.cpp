@@ -18,10 +18,11 @@ private:
     BufferType m_bufferType;
     SharedPtr<const IVulkanSampler> m_staticSampler;
     bool m_unbounded, m_local;
+    DescriptorImageLayout m_imageLayout;
 
 public:
-    VulkanDescriptorLayoutImpl(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-        m_elementSize(elementSize), m_binding(binding), m_descriptors(descriptors), m_inputAttachmentIndex(0), m_descriptorType(type), m_unbounded(unbounded), m_local(local)
+    VulkanDescriptorLayoutImpl(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
+        m_elementSize(elementSize), m_binding(binding), m_descriptors(descriptors), m_inputAttachmentIndex(0), m_descriptorType(type), m_unbounded(unbounded), m_local(local), m_imageLayout(imageLayout)
     {
         switch (m_descriptorType)
         {
@@ -48,13 +49,13 @@ public:
     }
 
     VulkanDescriptorLayoutImpl(const IVulkanSampler& staticSampler, UInt32 binding, bool local) :
-        VulkanDescriptorLayoutImpl(DescriptorType::Sampler, binding, 0, 1, false, local)
+        VulkanDescriptorLayoutImpl(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0, 1, false, local)
     {
         m_staticSampler = VulkanSampler::copy(staticSampler);
     }
 
     VulkanDescriptorLayoutImpl(UInt32 binding, UInt32 inputAttachmentIndex) :
-        VulkanDescriptorLayoutImpl(DescriptorType::Sampler, binding, 0, 1, false, false)
+        VulkanDescriptorLayoutImpl(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0, 1, false, false)
     {
         m_inputAttachmentIndex = inputAttachmentIndex;
     }
@@ -65,7 +66,12 @@ public:
 // ------------------------------------------------------------------------------------------------
 
 VulkanDescriptorLayout::VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-    m_impl(type, binding, elementSize, descriptors, unbounded, local)
+    VulkanDescriptorLayout(type, binding, elementSize, DescriptorImageLayout::None, descriptors, unbounded, local)
+{
+}
+
+VulkanDescriptorLayout::VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, DescriptorImageLayout imageLayout, UInt32 descriptors, bool unbounded, bool local) :
+    m_impl(type, imageLayout, binding, elementSize, descriptors, unbounded, local)
 {
 }
 
@@ -113,6 +119,11 @@ BufferType VulkanDescriptorLayout::type() const noexcept
 DescriptorType VulkanDescriptorLayout::descriptorType() const noexcept
 {
     return m_impl->m_descriptorType;
+}
+
+DescriptorImageLayout VulkanDescriptorLayout::imageLayout() const noexcept
+{
+    return m_impl->m_imageLayout;
 }
 
 const IVulkanSampler* VulkanDescriptorLayout::staticSampler() const noexcept

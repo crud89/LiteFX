@@ -135,7 +135,7 @@ public:
         m_swapChainViews.clear();
     }
 
-    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
+    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         return m_renderTargets | std::views::filter([](const RenderTarget& renderTarget) { return renderTarget.type() != RenderTargetType::DepthStencil; }) |
             std::views::transform([this, &frameBuffer, &view](const RenderTarget& renderTarget) {
@@ -191,7 +191,7 @@ public:
             }) | std::ranges::to<Array<VkRenderingAttachmentInfo>>();
     }
 
-    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
+    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         if (m_depthStencilTarget == nullptr || !::hasDepth(m_depthStencilTarget->format()))
             return std::nullopt;
@@ -206,7 +206,7 @@ public:
         };
     }
 
-    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
+    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         if (m_depthStencilTarget == nullptr || !::hasStencil(m_depthStencilTarget->format()))
             return std::nullopt;
@@ -226,7 +226,7 @@ public:
         return m_secondaryCommandBuffers.at(static_cast<const IFrameBuffer*>(&frameBuffer));
     }
 
-    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external, SharedPtr<const IFrameBufferView> view)
+    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external, const SharedPtr<const IFrameBufferView>& view)
     {
         // Only begin, if we are currently not running.
         if (m_activeFrameBuffer != nullptr) [[unlikely]]

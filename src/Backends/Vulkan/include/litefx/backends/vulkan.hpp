@@ -756,6 +756,18 @@ namespace LiteFX::Rendering::Backends {
         /// @see @ref descriptors
         VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
 
+        /// @brief Initializes a new Vulkan descriptor layout.
+        ///
+        /// @param type The type of the descriptor.
+        /// @param binding The binding point for the descriptor.
+        /// @param elementSize The size of the descriptor.
+        /// @param imageLayout The layout of an image descriptor.
+        /// @param descriptors The number of descriptors in the descriptor array. If @p unbounded is set, this value sets the upper limit for the array size.
+        /// @param unbounded If set to `true`, the descriptor will be defined as a runtime-allocated, unbounded array.
+        /// @param local Determines if the descriptor is part of the local or global root signature for ray-tracing shaders.
+        /// @see @ref descriptors
+        VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, DescriptorImageLayout imageLayout, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
+
         /// @brief Initializes a new Vulkan descriptor layout for a static sampler.
         ///
         /// @param staticSampler The static sampler to initialize the state with.
@@ -779,6 +791,9 @@ namespace LiteFX::Rendering::Backends {
     public:
         /// @copydoc IDescriptorLayout::descriptorType
         DescriptorType descriptorType() const noexcept override;
+
+        /// @copydoc IDescriptorLayout::imageLayout
+        DescriptorImageLayout imageLayout() const noexcept override;
 
         /// @copydoc IDescriptorLayout::descriptors
         UInt32 descriptors() const noexcept override;

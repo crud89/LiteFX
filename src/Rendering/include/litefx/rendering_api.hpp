@@ -566,6 +566,35 @@ namespace LiteFX::Rendering {
         AccelerationStructure = 0x00000008
     };
 
+    /// @brief Describes how a texture descriptor is accessed by the shader.
+    /// 
+    /// @see @ref IDescriptorLayout
+    enum class DescriptorImageLayout {
+        /// @brief The descriptor does not bind a texture.
+        None = 0x00,
+
+        /// @brief The image is accessed as a 1D texture.
+        Texture1D = 0x01,
+
+        /// @brief The image is accessed as an array of 1D textures.
+        Texture1DArray = 0x11,
+        
+        /// @brief The image is accessed as a 2D texture.
+        Texture2D = 0x02,
+
+        /// @brief The image is accessed as an array of 2D textures.
+        Texture2DArray = 0x12,
+
+        /// @brief The image is accessed as a 3D texture.
+        Texture3D = 0x03,
+
+        /// @brief The image is accessed as a cube map.
+        TextureCube = 0x04,
+
+        /// @brief The image is accessed as an array of cube maps.
+        TextureCubeArray = 0x14
+    };
+
     /// @brief The target heap type for a descriptor.
     enum class DescriptorHeapType {
         /// @brief Indicates an invalid heap.
@@ -3898,6 +3927,11 @@ namespace LiteFX::Rendering {
         ///
         /// @return The type of the descriptor.
         virtual DescriptorType descriptorType() const noexcept = 0;
+
+        /// @brief Returns the descriptor's image layout.
+        /// 
+        /// @return The descriptor's image layout.
+        virtual DescriptorImageLayout imageLayout() const noexcept = 0;
 
         /// @brief Returns the number of descriptors in the descriptor array.
         ///
@@ -8333,7 +8367,7 @@ namespace LiteFX::Rendering {
         /// @param frameBuffer The frame buffer to obtain input attachments and render targets from.
         /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
         inline void begin(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
-            this->beginRenderPass(frameBuffer, view);
+            this->beginRenderPass(frameBuffer, std::move(view));
         };
 
         /// @brief Begins the render pass by recording into the external primary command buffer provided by @p commandBuffer.
@@ -8349,7 +8383,7 @@ namespace LiteFX::Rendering {
         /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
         /// @throws InvalidArgumentException Thrown, if @p commandBuffer is not a recording primary command buffer of the render pass queue.
         inline void begin(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
-            this->beginRenderPass(frameBuffer, commandBuffer, view);
+            this->beginRenderPass(frameBuffer, commandBuffer, std::move(view));
         }
 
         /// @brief Ends the render pass.
