@@ -1904,7 +1904,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param imageName The name of the image for which the descriptor handle should be returned.
         /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
-        /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
+        /// @throws InvalidArgumentException Thrown, if the provided image name does not refer to an image within the frame buffer.
         D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName, const IFrameBufferView* view = nullptr) const;
         
         /// @brief Returns the descriptor handle for an image mapped to the specified render target.

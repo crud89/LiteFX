@@ -12,10 +12,11 @@ class DirectX12FrameBufferView : public IFrameBufferView {
 private:
     UInt32 m_firstLayer, m_layers;
     Dictionary<SharedPtr<const IDirectX12Image>, D3D12_CPU_DESCRIPTOR_HANDLE> m_renderTargetViews{};
+    const void* m_owner;
 
 private:
-    explicit DirectX12FrameBufferView(UInt32 firstLayer, UInt32 layers) : 
-        m_firstLayer(firstLayer), m_layers(layers)
+    explicit DirectX12FrameBufferView(const void* owner, UInt32 firstLayer, UInt32 layers) : 
+        m_firstLayer(firstLayer), m_layers(layers), m_owner(owner)
     {
     }
 
@@ -28,8 +29,8 @@ public:
     ~DirectX12FrameBufferView() noexcept override = default;
 
 public:
-    static SharedPtr<DirectX12FrameBufferView> create(UInt32 firstLayer, UInt32 layers) {
-        return SharedObject::create<DirectX12FrameBufferView>(firstLayer, layers);
+    static SharedPtr<DirectX12FrameBufferView> create(const void* owner, UInt32 firstLayer, UInt32 layers) {
+        return SharedObject::create<DirectX12FrameBufferView>(owner, firstLayer, layers);
     }
 
 public:
@@ -47,6 +48,14 @@ public:
 
     D3D12_CPU_DESCRIPTOR_HANDLE at(const SharedPtr<const IDirectX12Image>& image) const {
         return m_renderTargetViews.at(image);
+    }
+
+    const void* owner() const noexcept {
+        return m_owner;
+    }
+
+    void detach() noexcept {
+        m_owner = nullptr;
     }
 };
 
@@ -76,7 +85,21 @@ public:
         if (layers == 0u) [[unlikely]]
             throw ArgumentOutOfRangeException("layers", "The number of layers for an image in a frame buffer must be non-zero.");
 
-        m_defaultView = DirectX12FrameBufferView::create(0u, layers);
+        m_defaultView = DirectX12FrameBufferView::create(this, 0u, layers);
+    }
+
+    DirectX12FrameBufferImpl(const DirectX12FrameBufferImpl&) = delete;
+    DirectX12FrameBufferImpl(DirectX12FrameBufferImpl&&) noexcept = delete;
+    DirectX12FrameBufferImpl& operator=(const DirectX12FrameBufferImpl&) = delete;
+    DirectX12FrameBufferImpl& operator=(DirectX12FrameBufferImpl&&) noexcept = delete;
+
+    ~DirectX12FrameBufferImpl() noexcept {
+        // Detach all views that are still alive, so that they are rejected by other frame buffers.
+        m_defaultView->detach();
+
+        for (auto& customView : m_customViews)
+            if (auto view = customView.lock(); view != nullptr)
+                view->detach();
     }
 
 private:
@@ -218,22 +241,32 @@ public:
         this->recreateViews();
     }
 
-    D3D12_CPU_DESCRIPTOR_HANDLE resolveRenderTargetHandle(SharedPtr<const IDirectX12Image> image, const IFrameBufferView* frameBufferView) {
-        // Check if the frame buffer view is valid.
-        auto view = [&]() -> SharedPtr<const DirectX12FrameBufferView> {
-            if (frameBufferView == nullptr)
-                return m_defaultView;
+    SharedPtr<DirectX12FrameBufferView> createView(UInt32 firstLayer, UInt32 layers)
+    {
+        // Create the view instance, owned by this frame buffer.
+        auto view = DirectX12FrameBufferView::create(this, firstLayer, layers);
 
-            auto view = dynamic_cast<const DirectX12FrameBufferView*>(frameBufferView);
+        // Store the custom view and recreate all views.
+        m_customViews.emplace_back(view);
+        this->recreateViews();
+
+        return view;
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE resolveRenderTargetHandle(const SharedPtr<const IDirectX12Image>& image, const IFrameBufferView* frameBufferView) const {
+        // Use the default view, if no view has been provided.
+        const DirectX12FrameBufferView* view = m_defaultView.get();
+
+        if (frameBufferView != nullptr)
+        {
+            view = dynamic_cast<const DirectX12FrameBufferView*>(frameBufferView);
 
             if (view == nullptr) [[unlikely]]
                 throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a DirectX 12 frame buffer.");
-
-            return view->shared_from_this();
-        }();
+        }
 
         // Check if the view belongs to the frame buffer.
-        if (view != m_defaultView && !std::ranges::contains(m_customViews | std::views::filter([](const auto& weak) { return !weak.expired(); }), view, [](const auto& weak) { return weak.lock(); })) [[unlikely]]
+        if (view->owner() != this) [[unlikely]]
             throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
 
         // Resolve the image.
@@ -432,14 +465,7 @@ SharedPtr<IFrameBufferView> DirectX12FrameBuffer::createView(UInt32 firstLayer, 
         throw ArgumentOutOfRangeException("layers", std::make_pair<UInt32>(0u, m_impl->m_layers - firstLayer), layers, "The number of layers was out of range for the provided first layer.");
 
     // Create the view instance.
-    auto view = DirectX12FrameBufferView::create(firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
-
-    // Store the custom view and recreate all views.
-    m_impl->m_customViews.emplace_back(view);
-    m_impl->recreateViews();
-    
-    // Return the view instance.
-    return view;
+    return m_impl->createView(firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
 }
 
 void DirectX12FrameBuffer::resize(const Size2d& renderArea)

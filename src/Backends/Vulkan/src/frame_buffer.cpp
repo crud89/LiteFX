@@ -13,10 +13,11 @@ private:
     UInt32 m_firstLayer, m_layers;
     Dictionary<SharedPtr<const IVulkanImage>, VkImageView> m_renderTargetViews{};
     WeakPtr<const VulkanDevice> m_device;
+    const void* m_owner;
 
 private:
-    explicit VulkanFrameBufferView(const VulkanDevice& device, UInt32 firstLayer, UInt32 layers) :
-        m_firstLayer(firstLayer), m_layers(layers), m_device(device.weak_from_this())
+    explicit VulkanFrameBufferView(const VulkanDevice& device, const void* owner, UInt32 firstLayer, UInt32 layers) :
+        m_firstLayer(firstLayer), m_layers(layers), m_device(device.weak_from_this()), m_owner(owner)
     {
     }
 
@@ -36,8 +37,8 @@ public:
     }
 
 public:
-    static SharedPtr<VulkanFrameBufferView> create(const VulkanDevice& device, UInt32 firstLayer, UInt32 layers) {
-        return SharedObject::create<VulkanFrameBufferView>(device, firstLayer, layers);
+    static SharedPtr<VulkanFrameBufferView> create(const VulkanDevice& device, const void* owner, UInt32 firstLayer, UInt32 layers) {
+        return SharedObject::create<VulkanFrameBufferView>(device, owner, firstLayer, layers);
     }
 
 public:
@@ -55,6 +56,14 @@ public:
 
     VkImageView at(const SharedPtr<const IVulkanImage>& image) const {
         return m_renderTargetViews.at(image);
+    }
+
+    const void* owner() const noexcept {
+        return m_owner;
+    }
+
+    void detach() noexcept {
+        m_owner = nullptr;
     }
 
     void cleanup() {
@@ -92,15 +101,22 @@ public:
         if (layers == 0u) [[unlikely]]
             throw ArgumentOutOfRangeException("layers", "The number of layers for an image in a frame buffer must be non-zero.");
         
-        m_defaultView = VulkanFrameBufferView::create(device, 0u, layers);
+        m_defaultView = VulkanFrameBufferView::create(device, this, 0u, layers);
 	}
 
-    VulkanFrameBufferImpl(VulkanFrameBufferImpl&&) noexcept = default;
     VulkanFrameBufferImpl(const VulkanFrameBufferImpl&) = delete;
-    VulkanFrameBufferImpl& operator=(VulkanFrameBufferImpl&&) noexcept = default;
+    VulkanFrameBufferImpl(VulkanFrameBufferImpl&&) noexcept = delete;
     VulkanFrameBufferImpl& operator=(const VulkanFrameBufferImpl&) = delete;
+    VulkanFrameBufferImpl& operator=(VulkanFrameBufferImpl&&) noexcept = delete;
 
-    ~VulkanFrameBufferImpl() noexcept = default;
+    ~VulkanFrameBufferImpl() noexcept {
+        // Detach all views that are still alive, so that they are rejected by other frame buffers.
+        m_defaultView->detach();
+
+        for (auto& customView : m_customViews)
+            if (auto view = customView.lock(); view != nullptr)
+                view->detach();
+    }
 
 private:
     inline SharedPtr<const IVulkanImage> createImage(const VulkanDevice& device, Optional<UInt64> renderTargetId, const Size2d& size, ResourceUsage usage, Format format, MultiSamplingLevel samples, ImageDimensions dimensions, const String& name) const {
@@ -246,22 +262,32 @@ public:
         queue.waitFor(fence);
     }
 
-    VkImageView resolveRenderTargetHandle(SharedPtr<const IVulkanImage> image, const IFrameBufferView* frameBufferView) {
-        // Check if the frame buffer view is valid.
-        auto view = [&]() -> SharedPtr<const VulkanFrameBufferView> {
-            if (frameBufferView == nullptr)
-                return m_defaultView;
+    SharedPtr<VulkanFrameBufferView> createView(const VulkanDevice& device, UInt32 firstLayer, UInt32 layers)
+    {
+        // Create the view instance, owned by this frame buffer.
+        auto view = VulkanFrameBufferView::create(device, this, firstLayer, layers);
 
-            auto view = dynamic_cast<const VulkanFrameBufferView*>(frameBufferView);
+        // Store the custom view and create its image views.
+        m_customViews.emplace_back(view);
+        this->recreateView(device, view);
+
+        return view;
+    }
+
+    VkImageView resolveRenderTargetHandle(const SharedPtr<const IVulkanImage>& image, const IFrameBufferView* frameBufferView) const {
+        // Use the default view, if no view has been provided.
+        const VulkanFrameBufferView* view = m_defaultView.get();
+
+        if (frameBufferView != nullptr)
+        {
+            view = dynamic_cast<const VulkanFrameBufferView*>(frameBufferView);
 
             if (view == nullptr) [[unlikely]]
                 throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a Vulkan frame buffer.");
-
-            return view->shared_from_this();
-        }();
+        }
 
         // Check if the view belongs to the frame buffer.
-        if (view != m_defaultView && !std::ranges::contains(m_customViews | std::views::filter([](const auto& weak) { return !weak.expired(); }), view, [](const auto& weak) { return weak.lock(); })) [[unlikely]]
+        if (view->owner() != this) [[unlikely]]
             throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
 
         // Resolve the image.
@@ -491,14 +517,7 @@ SharedPtr<IFrameBufferView> VulkanFrameBuffer::createView(UInt32 firstLayer, UIn
         throw RuntimeException("Cannot create a frame buffer view on a released device instance.");
 
     // Create the view instance.
-    auto view = VulkanFrameBufferView::create(*device, firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
-
-    // Store the custom view and recreate all views.
-    m_impl->m_customViews.emplace_back(view);
-    m_impl->recreateView(*device, view);
-
-    // Return the view instance.
-    return view;
+    return m_impl->createView(*device, firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
 }
 
 void VulkanFrameBuffer::resize(const Size2d& renderArea)

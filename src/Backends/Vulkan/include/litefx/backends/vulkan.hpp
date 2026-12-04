@@ -1977,7 +1977,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param imageName The name of the image for which the image view should be returned.
         /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
-        /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
+        /// @throws InvalidArgumentException Thrown, if the provided image name does not refer to an image within the frame buffer.
         VkImageView imageView(StringView imageName, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image mapped to the specified render target.
