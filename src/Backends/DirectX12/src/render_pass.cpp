@@ -486,8 +486,12 @@ UInt64 DirectX12RenderPass::end() const
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
         auto& image = frameBuffer[renderTarget];
 
-        if (renderTarget.type() == RenderTargetType::DepthStencil)
+        if (renderTarget.type() == RenderTargetType::DepthStencil) {
             depthStencilBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, ResourceAccess::DepthStencilWrite, accessAfter, ImageLayout::DepthWrite, ImageLayout::Common);
+
+            if (hasStencil(renderTarget.format()))
+                depthStencilBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 1u, ResourceAccess::DepthStencilWrite, accessAfter, ImageLayout::DepthWrite, ImageLayout::Common);
+        }
         else if (renderTarget.type() != RenderTargetType::Present) // No need to transition the present target again.
             colorTargetsBarrier.transition(image, 0u, image.levels(), firstLayer, layerCount, 0u, ResourceAccess::RenderTarget, accessAfter, ImageLayout::RenderTarget, ImageLayout::Common);
         // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)

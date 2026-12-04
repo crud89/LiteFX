@@ -249,7 +249,7 @@ public:
                 .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
                 .flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT,
                 .renderArea = renderArea,
-                .layerCount = view != nullptr ? view->layers() : 1u,
+                .layerCount = m_activeLayerRange.second,
                 .viewMask = m_viewMask,
                 .colorAttachmentCount = static_cast<UInt32>(colorTargetInfos.size()),
                 .pColorAttachments = colorTargetInfos.data(),
@@ -541,8 +541,14 @@ UInt64 VulkanRenderPass::end() const
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
         std::ranges::for_each(m_impl->m_renderTargets, [&](const RenderTarget& renderTarget) {
             auto& image = frameBuffer[renderTarget];
-            if (renderTarget.type() == RenderTargetType::DepthStencil)
-                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+            if (renderTarget.type() == RenderTargetType::DepthStencil) {
+                const bool withDepth = ::hasDepth(renderTarget.format());
+
+                if (withDepth)
+                    endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+                if (::hasStencil(renderTarget.format()))
+                    endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, withDepth ? 1u : 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+            }
             else if (renderTarget.type() != RenderTargetType::Present || requiresResolve)
                 endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::RenderTarget, ResourceAccess::Common, ImageLayout::RenderTarget, ImageLayout::Common);
         });

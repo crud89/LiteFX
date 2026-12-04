@@ -7760,6 +7760,9 @@ namespace LiteFX::Rendering {
     /// 
     /// A frame buffer view can be passed to @ref IRenderPass::begin in order to render into a sub-range of image layers from the frame buffer. Internally, a default frame buffer view that spans all layers
     /// is created by the frame buffer implicitly, which is used when no frame buffer view is provided when beginning a render pass.
+    /// 
+    /// Note that frame buffer views are not managed by the frame buffer (except the default one). Releasing them immediately releases the underlying resources. If you release a frame buffer view, make sure
+    /// to wait for the last frame to finish first.
     ///
     /// @see IFrameBuffer
     class LITEFX_RENDERING_API IFrameBufferView : public SharedObject {

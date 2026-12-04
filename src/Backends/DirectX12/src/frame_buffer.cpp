@@ -143,42 +143,39 @@ public:
                 if (device->maximumMultiSamplingLevel(format) < samples)
                     throw RuntimeException("The image {0} with format {1} does not support {2} samples.", i, format, std::to_underlying(samples));
 
-                for (UInt32 layer{ 0u }; layer < m_layers; ++layer) 
+                if (::hasDepth(format) || ::hasStencil(format))
                 {
-                    if (::hasDepth(format) || ::hasStencil(format))
-                    {
-                        D3D12_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc = { .Format = DX12::getFormat(format) };
+                    D3D12_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc = { .Format = DX12::getFormat(format) };
 
-                        if (m_layers == 1u) {
-                            depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS;
-                            depthStencilViewDesc.Texture2D = { .MipSlice = 0u };
-                        }
-                        else {
-                            depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2DARRAY : D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
-                            depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers() };
-                        }
-
-                        device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
-                        renderTargetHandles[image] = depthStencilViewDescriptor;
-                        depthStencilViewDescriptor = depthStencilViewDescriptor.Offset(static_cast<INT>(depthStencilDescriptorSize));
+                    if (m_layers == 1u) {
+                        depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS;
+                        depthStencilViewDesc.Texture2D = { .MipSlice = 0u };
                     }
-                    else
-                    {
-                        D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = { .Format = DX12::getFormat(format) };
-
-                        if (m_layers == 1u) {
-                            renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS;
-                            renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u };
-                        }
-                        else {
-                            renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2DARRAY : D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
-                            renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers(), .PlaneSlice = 0u };
-                        }
-
-                        device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);
-                        renderTargetHandles[image] = renderTargetViewDescriptor;
-                        renderTargetViewDescriptor = renderTargetViewDescriptor.Offset(static_cast<INT>(renderTargetDescriptorSize));
+                    else {
+                        depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2DARRAY : D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
+                        depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers() };
                     }
+
+                    device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
+                    renderTargetHandles[image] = depthStencilViewDescriptor;
+                    depthStencilViewDescriptor = depthStencilViewDescriptor.Offset(static_cast<INT>(depthStencilDescriptorSize));
+                }
+                else
+                {
+                    D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = { .Format = DX12::getFormat(format) };
+
+                    if (m_layers == 1u) {
+                        renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS;
+                        renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u };
+                    }
+                    else {
+                        renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2DARRAY : D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
+                        renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers(), .PlaneSlice = 0u };
+                    }
+
+                    device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);
+                    renderTargetHandles[image] = renderTargetViewDescriptor;
+                    renderTargetViewDescriptor = renderTargetViewDescriptor.Offset(static_cast<INT>(renderTargetDescriptorSize));
                 }
             });
         };
@@ -332,7 +329,6 @@ void DirectX12FrameBuffer::mapRenderTarget(const RenderTarget& renderTarget, Str
 void DirectX12FrameBuffer::unmapRenderTarget(const RenderTarget& renderTarget) noexcept
 {
     m_impl->m_mappedRenderTargets.erase(renderTarget.identifier());
-    m_impl->recreateViews();
 }
 
 const Array<SharedPtr<const IDirectX12Image>>& DirectX12FrameBuffer::images() const
@@ -428,6 +424,13 @@ void DirectX12FrameBuffer::addImage(const String& name, const RenderTarget& rend
 
 SharedPtr<IFrameBufferView> DirectX12FrameBuffer::createView(UInt32 firstLayer, UInt32 layers)
 {
+    // Validate arguments.
+    if (firstLayer >= m_impl->m_layers) [[unlikely]]
+        throw ArgumentOutOfRangeException("firstLayer", std::make_pair<UInt32>(0u, m_impl->m_layers), firstLayer, "The first layer index was out of range.");
+
+    if (layers != 0u && firstLayer + layers > m_impl->m_layers) [[unlikely]]
+        throw ArgumentOutOfRangeException("layers", std::make_pair<UInt32>(0u, m_impl->m_layers - firstLayer), layers, "The number of layers was out of range for the provided first layer.");
+
     // Create the view instance.
     auto view = DirectX12FrameBufferView::create(firstLayer, layers == 0u ? m_impl->m_layers - firstLayer : layers);
 
