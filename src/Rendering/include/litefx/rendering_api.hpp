@@ -7756,7 +7756,7 @@ namespace LiteFX::Rendering {
         virtual SharedPtr<IBuffer> getShaderBindingTable(ShaderBindingTableOffsets& offsets, ShaderBindingGroup groups) const = 0;
     };
 
-    /// @brief A view over a @see IFrameBuffer.
+    /// @brief A view over a @ref IFrameBuffer.
     /// 
     /// A frame buffer view can be passed to @ref IRenderPass::begin in order to render into a sub-range of image layers from the frame buffer. Internally, a default frame buffer view that spans all layers
     /// is created by the frame buffer implicitly, which is used when no frame buffer view is provided when beginning a render pass.
@@ -7802,7 +7802,7 @@ namespace LiteFX::Rendering {
     /// 
     /// A frame buffer can store images with multiple layers. This enables scenarios where a render pass wants to render into multiple layers (e.g. cube mapping) or where a render pass is invoked on varying
     /// layers (e.g. per shadow cascade). By default the render pass renders into all layers of a frame buffer. If a client only wants to render into a sub-range of the layers in a frame buffer, it can do 
-    /// so by creating a @ref IFrameBufferView and passing it to @IRenderPass::begin.
+    /// so by creating a @ref IFrameBufferView and passing it to @ref IRenderPass::begin.
     ///
     /// The images in the frame buffer can be resized by calling @ref IFrameBuffer::resize. As this involves re-creating the images, it is important to properly synchronize resizing with rendering, i.e.,
     /// resizing while a frame is still being rendered is not allowed. Calling @ref IFrameBuffer::resize invokes two events, @ref IFrameBuffer::resizing before the actual resize occurs and @ref
@@ -8163,6 +8163,7 @@ namespace LiteFX::Rendering {
         /// @param firstLayer The first layer in the range.
         /// @param layers The number of layers in the range. The default value of 0 covers all remaining layers (starting from @p firstLayer).
         /// @return The frame buffer view handle.
+        /// @throws ArgumentOutOfRangeException Thrown if the sum of @p firstLayer and @p layers exceeds the frame buffer's layer count.
         virtual SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) = 0;
 
         /// @brief Causes the frame buffer to be invalidated and recreated with a new size.
@@ -9868,18 +9869,20 @@ namespace LiteFX::Rendering {
         /// @brief Creates a new frame buffer instance.
         ///
         /// @param renderArea The initial render area of the frame buffer.
+        /// @param layers The number of layers in the frame buffer.
         /// @return The instance of the frame buffer.
-        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(const Size2d& renderArea) const {
-            return this->makeFrameBuffer("", renderArea);
+        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(const Size2d& renderArea, UInt32 layers = 1u) const {
+            return this->makeFrameBuffer("", renderArea, layers);
         }
 
         /// @brief Creates a new frame buffer instance.
         ///
         /// @param name The name of the frame buffer.
         /// @param renderArea The initial render area of the frame buffer.
+        /// @param layers The number of layers in the frame buffer.
         /// @return The instance of the frame buffer.
-        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea) const {
-            return this->getNewFrameBuffer(name, renderArea);
+        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const {
+            return this->getNewFrameBuffer(name, renderArea, layers);
         }
 
         /// @brief Queries the device for the maximum supported number of multi-sampling levels.
@@ -10002,7 +10005,7 @@ namespace LiteFX::Rendering {
 
     private:
         virtual UniquePtr<IBarrier> getNewBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const = 0;
-        virtual SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea) const = 0;
+        virtual SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers) const = 0;
         virtual const ICommandQueue& getDefaultQueue(QueueType type) const = 0;
         virtual SharedPtr<const ICommandQueue> getNewQueue(QueueType type, QueuePriority priority) = 0;
     };

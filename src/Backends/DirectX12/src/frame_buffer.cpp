@@ -21,9 +21,9 @@ private:
 
 public:
     DirectX12FrameBufferView(const DirectX12FrameBufferView&) = delete;
-    DirectX12FrameBufferView(DirectX12FrameBufferView&&) noexcept = default;
+    DirectX12FrameBufferView(DirectX12FrameBufferView&&) noexcept = delete;
     DirectX12FrameBufferView& operator=(const DirectX12FrameBufferView&) = delete;
-    DirectX12FrameBufferView& operator=(DirectX12FrameBufferView&&) noexcept = default;
+    DirectX12FrameBufferView& operator=(DirectX12FrameBufferView&&) noexcept = delete;
 
     ~DirectX12FrameBufferView() noexcept override = default;
 
@@ -45,7 +45,7 @@ public:
         return m_renderTargetViews;
     }
 
-    D3D12_CPU_DESCRIPTOR_HANDLE at(SharedPtr<const IDirectX12Image>& image) const {
+    D3D12_CPU_DESCRIPTOR_HANDLE at(const SharedPtr<const IDirectX12Image>& image) const {
         return m_renderTargetViews.at(image);
     }
 };
@@ -153,7 +153,7 @@ public:
                     }
                     else {
                         depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2DARRAY : D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
-                        depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers() };
+                        depthStencilViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() };
                     }
 
                     device->handle()->CreateDepthStencilView(std::as_const(*image).handle().Get(), &depthStencilViewDesc, depthStencilViewDescriptor);
@@ -170,7 +170,7 @@ public:
                     }
                     else {
                         renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2DARRAY : D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
-                        renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() == 0u ? m_layers : view->layers(), .PlaneSlice = 0u };
+                        renderTargetViewDesc.Texture2DArray = { .MipSlice = 0u, .FirstArraySlice = view->firstLayer(), .ArraySize = view->layers() };
                     }
 
                     device->handle()->CreateRenderTargetView(std::as_const(*image).handle().Get(), &renderTargetViewDesc, renderTargetViewDescriptor);

@@ -2567,11 +2567,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc GraphicsDevice::makeBarrier
         [[nodiscard]] UniquePtr<DirectX12Barrier> makeBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&) const
-        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, UInt32) const
+        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type) const
-        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type, UInt32) const
+        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback, UInt32 layers = 1u) const override;
 
         /// @copydoc IGraphicsDevice::maximumMultiSamplingLevel
         ///

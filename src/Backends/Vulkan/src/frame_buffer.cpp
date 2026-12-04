@@ -22,9 +22,9 @@ private:
 
 public:
     VulkanFrameBufferView(const VulkanFrameBufferView&) = delete;
-    VulkanFrameBufferView(VulkanFrameBufferView&&) noexcept = default;
+    VulkanFrameBufferView(VulkanFrameBufferView&&) noexcept = delete;
     VulkanFrameBufferView& operator=(const VulkanFrameBufferView&) = delete;
-    VulkanFrameBufferView& operator=(VulkanFrameBufferView&&) noexcept = default;
+    VulkanFrameBufferView& operator=(VulkanFrameBufferView&&) noexcept = delete;
 
     ~VulkanFrameBufferView() override {
         auto device = m_device.lock();
@@ -53,7 +53,7 @@ public:
         return m_renderTargetViews;
     }
 
-    VkImageView at(SharedPtr<const IVulkanImage>& image) const {
+    VkImageView at(const SharedPtr<const IVulkanImage>& image) const {
         return m_renderTargetViews.at(image);
     }
 
@@ -66,7 +66,6 @@ public:
         m_renderTargetViews.clear();
     }
 };
-
 
 // ------------------------------------------------------------------------------------------------
 // Implementation.
