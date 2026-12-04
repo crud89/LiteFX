@@ -1130,11 +1130,11 @@ namespace LiteFX::Rendering {
         /// @copydoc IRenderPass::commandBuffer(UInt32)
         virtual SharedPtr<const command_buffer_type> commandBuffer(UInt32 index) const = 0;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        virtual void begin(const frame_buffer_type& frameBuffer) const = 0;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        virtual void begin(const frame_buffer_type& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const = 0;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        virtual void begin(const frame_buffer_type& frameBuffer, const command_buffer_type& commandBuffer) const = 0;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        virtual void begin(const frame_buffer_type& frameBuffer, const command_buffer_type& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const = 0;
 
     private:
         inline SharedPtr<const IFrameBuffer> getActiveFrameBuffer() const noexcept override {
@@ -1153,12 +1153,12 @@ namespace LiteFX::Rendering {
             return this->commandBuffers();
         }
 
-        inline void beginRenderPass(const IFrameBuffer& frameBuffer) const override {
-            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer));
+        inline void beginRenderPass(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const override {
+            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), view);
         }
 
-        inline void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const override {
-            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), dynamic_cast<const command_buffer_type&>(commandBuffer));
+        inline void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const override {
+            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), dynamic_cast<const command_buffer_type&>(commandBuffer), view);
         }
     };
 

@@ -1897,7 +1897,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex, IFrameBufferView* view = nullptr) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the descriptor handle for an image with the specified name.
         ///
@@ -1905,7 +1905,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName, IFrameBufferView* view = nullptr) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName, const IFrameBufferView* view = nullptr) const;
         
         /// @brief Returns the descriptor handle for an image mapped to the specified render target.
         ///
@@ -1913,7 +1913,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget, IFrameBufferView* view = nullptr) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget, const IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -2168,11 +2168,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IRenderPass::inputAttachmentSamplerBinding
         const Optional<DescriptorBindingPoint>& inputAttachmentSamplerBinding() const noexcept override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        void begin(const DirectX12FrameBuffer& frameBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const DirectX12FrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        void begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
         /// @copydoc IRenderPass::end
         UInt64 end() const override;

@@ -44,6 +44,10 @@ public:
     Dictionary<SharedPtr<const IVulkanImage>, VkImageView>& renderTargetViews() noexcept {
         return m_renderTargetViews;
     }
+
+    VkImageView at(SharedPtr<const IVulkanImage>& image) const {
+        return m_renderTargetViews.at(image);
+    }
 };
 
 
@@ -242,13 +246,13 @@ public:
         queue.waitFor(fence);
     }
 
-    VkImageView resolveRenderTargetHandle(SharedPtr<const IVulkanImage> image, IFrameBufferView* frameBufferView) {
+    VkImageView resolveRenderTargetHandle(SharedPtr<const IVulkanImage> image, const IFrameBufferView* frameBufferView) {
         // Check if the frame buffer view is valid.
-        auto view = [&]() -> SharedPtr<VulkanFrameBufferView> {
+        auto view = [&]() -> SharedPtr<const VulkanFrameBufferView> {
             if (frameBufferView == nullptr)
                 return m_defaultView;
 
-            auto view = dynamic_cast<VulkanFrameBufferView*>(frameBufferView);
+            auto view = dynamic_cast<const VulkanFrameBufferView*>(frameBufferView);
 
             if (view == nullptr) [[unlikely]]
                 throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a Vulkan frame buffer.");
@@ -261,7 +265,7 @@ public:
             throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
 
         // Resolve the image.
-        return view->renderTargetViews().at(image);
+        return view->at(image);
     }
 };
 
@@ -281,7 +285,7 @@ VulkanFrameBuffer::VulkanFrameBuffer(const VulkanDevice& device, const Size2d& r
 
 VulkanFrameBuffer::~VulkanFrameBuffer() noexcept = default;
 
-VkImageView VulkanFrameBuffer::imageView(UInt32 imageIndex, IFrameBufferView* view) const
+VkImageView VulkanFrameBuffer::imageView(UInt32 imageIndex, const IFrameBufferView* view) const
 {
     if (imageIndex >= m_impl->m_images.size()) [[unlikely]]
         throw ArgumentOutOfRangeException("imageIndex", std::make_pair(0uz, m_impl->m_images.size()), static_cast<size_t>(imageIndex), "The frame buffer does not contain an image at index {0}.", imageIndex);
@@ -289,7 +293,7 @@ VkImageView VulkanFrameBuffer::imageView(UInt32 imageIndex, IFrameBufferView* vi
     return m_impl->resolveRenderTargetHandle(m_impl->m_images[imageIndex], view); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 }
 
-VkImageView VulkanFrameBuffer::imageView(StringView imageName, IFrameBufferView* view) const
+VkImageView VulkanFrameBuffer::imageView(StringView imageName, const IFrameBufferView* view) const
 {
     auto nameHash = hash(imageName);
 
@@ -299,7 +303,7 @@ VkImageView VulkanFrameBuffer::imageView(StringView imageName, IFrameBufferView*
         throw InvalidArgumentException("imageName", "The frame buffer does not contain an image with the name \"{0}\".", imageName);
 }
 
-VkImageView VulkanFrameBuffer::imageView(const RenderTarget& renderTarget, IFrameBufferView* view) const
+VkImageView VulkanFrameBuffer::imageView(const RenderTarget& renderTarget, const IFrameBufferView* view) const
 {
     if (!m_impl->m_mappedRenderTargets.contains(renderTarget.identifier())) [[unlikely]]
         throw InvalidArgumentException("renderTarget", "The frame buffer does not map an image to the provided render target \"{0}\".", renderTarget.name());

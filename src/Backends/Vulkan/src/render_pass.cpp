@@ -133,21 +133,21 @@ public:
         m_swapChainViews.clear();
     }
 
-    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
     {
         return m_renderTargets | std::views::filter([](const RenderTarget& renderTarget) { return renderTarget.type() != RenderTargetType::DepthStencil; }) |
-            std::views::transform([this, &frameBuffer](const RenderTarget& renderTarget) {
+            std::views::transform([this, &frameBuffer, &view](const RenderTarget& renderTarget) {
                 // Create an attachment info.
                 VkRenderingAttachmentInfo attachmentInfo = {
                     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                    .imageView = frameBuffer.imageView(renderTarget),
+                    .imageView = frameBuffer.imageView(renderTarget, view.get()),
                     .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
                     .loadOp = renderTarget.clearBuffer() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
                     .storeOp = renderTarget.isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
                     .clearValue = { .color = { .float32 = { renderTarget.clearValues().x(), renderTarget.clearValues().y(), renderTarget.clearValues().z(), renderTarget.clearValues().w() } } }
                 };
 
-                // Get the image and check if we need to resolve it.
+                // Get the image and check if we need to resolve it. This only affects swap chain images, which are never layered.
                 if (renderTarget.type() == RenderTargetType::Present && frameBuffer[renderTarget].samples() > MultiSamplingLevel::x1) // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
                 {
                     auto getImageView = [&](const IVulkanImage& image) -> VkImageView {
@@ -189,14 +189,14 @@ public:
             }) | std::ranges::to<Array<VkRenderingAttachmentInfo>>();
     }
 
-    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
     {
         if (m_depthStencilTarget == nullptr || !::hasDepth(m_depthStencilTarget->format()))
             return std::nullopt;
 
         return VkRenderingAttachmentInfo {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = frameBuffer.imageView(*m_depthStencilTarget),
+            .imageView = frameBuffer.imageView(*m_depthStencilTarget, view.get()),
             .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
             .loadOp = m_depthStencilTarget->clearBuffer() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
             .storeOp = m_depthStencilTarget->isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
@@ -204,14 +204,14 @@ public:
         };
     }
 
-    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
     {
         if (m_depthStencilTarget == nullptr || !::hasStencil(m_depthStencilTarget->format()))
             return std::nullopt;
 
         return VkRenderingAttachmentInfo {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = frameBuffer.imageView(*m_depthStencilTarget),
+            .imageView = frameBuffer.imageView(*m_depthStencilTarget, view.get()),
             .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
             .loadOp = m_depthStencilTarget->clearStencil() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
             .storeOp = m_depthStencilTarget->isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
@@ -224,7 +224,7 @@ public:
         return m_secondaryCommandBuffers.at(static_cast<const IFrameBuffer*>(&frameBuffer));
     }
 
-    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external) 
+    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external, SharedPtr<const IFrameBufferView> view)
     {
         // Only begin, if we are currently not running.
         if (m_activeFrameBuffer != nullptr) [[unlikely]]
@@ -236,9 +236,9 @@ public:
         try
         {
             // Initialize the render pass context.
-            auto colorTargetInfos  = colorTargetContext(frameBuffer);
-            auto depthTargetInfo   = depthTargetContext(frameBuffer);
-            auto stencilTargetInfo = stencilTargetContext(frameBuffer);
+            auto colorTargetInfos  = colorTargetContext(frameBuffer, view);
+            auto depthTargetInfo   = depthTargetContext(frameBuffer, view);
+            auto stencilTargetInfo = stencilTargetContext(frameBuffer, view);
 
             // Build up the rendering info to begin the render pass.
             VkRect2D renderArea = { { 0, 0 }, { static_cast<UInt32>(frameBuffer.size().width()), static_cast<UInt32>(frameBuffer.size().height()) } };
@@ -247,7 +247,7 @@ public:
                 .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
                 .flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT,
                 .renderArea = renderArea,
-                .layerCount = 1,
+                .layerCount = view != nullptr ? view->layers() : 1u,
                 .viewMask = m_viewMask,
                 .colorAttachmentCount = static_cast<UInt32>(colorTargetInfos.size()),
                 .pColorAttachments = colorTargetInfos.data(),
@@ -456,7 +456,7 @@ UInt32 VulkanRenderPass::viewMask() const noexcept
     return m_impl->m_viewMask;
 }
 
-void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer) const
+void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     // Create the primary command buffer for the render pass.
     auto primaryCommandBuffer = m_impl->m_queue->createCommandBuffer(false);
@@ -465,10 +465,10 @@ void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer) const
     m_impl->m_device->setDebugName(std::as_const(*primaryCommandBuffer).handle(), VK_OBJECT_TYPE_COMMAND_BUFFER, std::format("{0} Primary Commands", this->name()).c_str());
 #endif
 
-    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false);
+    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false, view);
 }
 
-void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer) const
+void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     if (commandBuffer.secondary() || !commandBuffer.recording()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be a primary command buffer that is still recording.");
@@ -476,7 +476,7 @@ void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanC
     if (commandBuffer.queue().get() != m_impl->m_queue.get()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be created from the render pass queue.");
 
-    m_impl->begin(*this, frameBuffer, commandBuffer, true);
+    m_impl->begin(*this, frameBuffer, commandBuffer, true, view);
 }
 
 UInt64 VulkanRenderPass::end() const

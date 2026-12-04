@@ -8311,8 +8311,9 @@ namespace LiteFX::Rendering {
         /// @brief Begins the render pass.
         ///
         /// @param frameBuffer The frame buffer to obtain input attachments and render targets from.
-        inline void begin(const IFrameBuffer& frameBuffer) const {
-            this->beginRenderPass(frameBuffer);
+        /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
+        inline void begin(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
+            this->beginRenderPass(frameBuffer, view);
         };
 
         /// @brief Begins the render pass by recording into the external primary command buffer provided by @p commandBuffer.
@@ -8325,9 +8326,10 @@ namespace LiteFX::Rendering {
         ///
         /// @param frameBuffer The frame buffer to obtain input attachments and render targets from.
         /// @param commandBuffer The primary command buffer to record the render pass into.
+        /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
         /// @throws InvalidArgumentException Thrown, if @p commandBuffer is not a recording primary command buffer of the render pass queue.
-        inline void begin(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const {
-            this->beginRenderPass(frameBuffer, commandBuffer);
+        inline void begin(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
+            this->beginRenderPass(frameBuffer, commandBuffer, view);
         }
 
         /// @brief Ends the render pass.
@@ -8345,8 +8347,8 @@ namespace LiteFX::Rendering {
 
     private:
         virtual SharedPtr<const IFrameBuffer> getActiveFrameBuffer() const noexcept = 0;
-        virtual void beginRenderPass(const IFrameBuffer& frameBuffer) const = 0;
-        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const = 0;
+        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const = 0;
+        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const = 0;
         virtual const ICommandQueue& getCommandQueue() const noexcept = 0;
         virtual SharedPtr<const ICommandBuffer> getCommandBuffer(UInt32 index) const noexcept = 0;
         virtual Enumerable<SharedPtr<const ICommandBuffer>> getCommandBuffers() const = 0;

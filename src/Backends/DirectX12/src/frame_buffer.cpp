@@ -44,6 +44,10 @@ public:
     Dictionary<SharedPtr<const IDirectX12Image>, D3D12_CPU_DESCRIPTOR_HANDLE>& renderTargetViews() noexcept {
         return m_renderTargetViews;
     }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE at(SharedPtr<const IDirectX12Image>& image) const {
+        return m_renderTargetViews.at(image);
+    }
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -217,13 +221,13 @@ public:
         this->recreateViews();
     }
 
-    D3D12_CPU_DESCRIPTOR_HANDLE resolveRenderTargetHandle(SharedPtr<const IDirectX12Image> image, IFrameBufferView* frameBufferView) {
+    D3D12_CPU_DESCRIPTOR_HANDLE resolveRenderTargetHandle(SharedPtr<const IDirectX12Image> image, const IFrameBufferView* frameBufferView) {
         // Check if the frame buffer view is valid.
-        auto view = [&]() -> SharedPtr<DirectX12FrameBufferView> {
+        auto view = [&]() -> SharedPtr<const DirectX12FrameBufferView> {
             if (frameBufferView == nullptr)
                 return m_defaultView;
 
-            auto view = dynamic_cast<DirectX12FrameBufferView*>(frameBufferView);
+            auto view = dynamic_cast<const DirectX12FrameBufferView*>(frameBufferView);
 
             if (view == nullptr) [[unlikely]]
                 throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from a DirectX 12 frame buffer.");
@@ -236,7 +240,7 @@ public:
             throw InvalidArgumentException("frameBufferView", "The provided frame buffer view was not created from the current frame buffer.");
 
         // Resolve the image.
-        return view->renderTargetViews().at(image);
+        return view->at(image);
     }
 };
 
@@ -256,7 +260,7 @@ DirectX12FrameBuffer::DirectX12FrameBuffer(const DirectX12Device& device, const 
 
 DirectX12FrameBuffer::~DirectX12FrameBuffer() noexcept = default;
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(UInt32 imageIndex, IFrameBufferView* view) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(UInt32 imageIndex, const IFrameBufferView* view) const
 {
     if (imageIndex >= m_impl->m_images.size()) [[unlikely]]
         throw ArgumentOutOfRangeException("imageIndex", std::make_pair(0uz, m_impl->m_images.size()), static_cast<size_t>(imageIndex), "The frame buffer does not contain an image at index {0}.", imageIndex);
@@ -264,7 +268,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(UInt32 imageI
     return m_impl->resolveRenderTargetHandle(m_impl->m_images[imageIndex], view); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(StringView imageName, IFrameBufferView* view) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(StringView imageName, const IFrameBufferView* view) const
 {
     auto nameHash = hash(imageName);
 
@@ -274,7 +278,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(StringView im
         throw InvalidArgumentException("imageName", "The frame buffer does not contain an image with the name \"{0}\".", imageName);
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(const RenderTarget& renderTarget, IFrameBufferView* view) const
+D3D12_CPU_DESCRIPTOR_HANDLE DirectX12FrameBuffer::descriptorHandle(const RenderTarget& renderTarget, const IFrameBufferView* view) const
 {
     if (!m_impl->m_mappedRenderTargets.contains(renderTarget.identifier())) [[unlikely]]
         throw InvalidArgumentException("renderTarget", "The frame buffer does not map an image to the provided render target \"{0}\".", renderTarget.name());

@@ -1970,7 +1970,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        VkImageView imageView(UInt32 imageIndex, IFrameBufferView* view = nullptr) const;
+        VkImageView imageView(UInt32 imageIndex, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image with the specified name.
         ///
@@ -1978,7 +1978,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        VkImageView imageView(StringView imageName, IFrameBufferView* view = nullptr) const;
+        VkImageView imageView(StringView imageName, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image mapped to the specified render target.
         ///
@@ -1986,7 +1986,7 @@ namespace LiteFX::Rendering::Backends {
         /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        VkImageView imageView(const RenderTarget& renderTarget, IFrameBufferView* view = nullptr) const;
+        VkImageView imageView(const RenderTarget& renderTarget, const IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -2237,11 +2237,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IRenderPass::inputAttachmentSamplerBinding
         const Optional<DescriptorBindingPoint>& inputAttachmentSamplerBinding() const noexcept override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        void begin(const VulkanFrameBuffer& frameBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        void begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
         /// @copydoc IRenderPass::end
         UInt64 end() const override;

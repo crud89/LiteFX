@@ -118,11 +118,11 @@ public:
         m_frameBufferTokens.erase(interfacePointer);
     }
 
-    RenderPassContext& renderTargetContext(const DirectX12FrameBuffer& frameBuffer)
+    RenderPassContext& renderTargetContext(const DirectX12FrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view)
     {
         std::get<0>(m_activeContext) = m_renderTargets |
             std::views::filter([](const RenderTarget& renderTarget) { return renderTarget.type() != RenderTargetType::DepthStencil; }) |
-            std::views::transform([&frameBuffer](const RenderTarget& renderTarget) {
+            std::views::transform([&frameBuffer, &view](const RenderTarget& renderTarget) {
                 auto clearColor = std::array { renderTarget.clearValues().x(), renderTarget.clearValues().y(), renderTarget.clearValues().z(), renderTarget.clearValues().w() };
                 CD3DX12_CLEAR_VALUE clearValue{ DX12::getFormat(renderTarget.format()), clearColor.data() };
 
@@ -134,7 +134,7 @@ public:
                     D3D12_RENDER_PASS_ENDING_ACCESS{ D3D12_RENDER_PASS_ENDING_ACCESS_TYPE_DISCARD, {} } :
                     D3D12_RENDER_PASS_ENDING_ACCESS{ D3D12_RENDER_PASS_ENDING_ACCESS_TYPE_PRESERVE, {} };
 
-                D3D12_RENDER_PASS_RENDER_TARGET_DESC renderTargetDesc{ frameBuffer.descriptorHandle(renderTarget), beginAccess, endAccess};
+                D3D12_RENDER_PASS_RENDER_TARGET_DESC renderTargetDesc{ frameBuffer.descriptorHandle(renderTarget, view.get()), beginAccess, endAccess};
 
                 return renderTargetDesc;
             }) | std::ranges::to<Array<D3D12_RENDER_PASS_RENDER_TARGET_DESC>>();
@@ -168,7 +168,7 @@ public:
                     D3D12_RENDER_PASS_ENDING_ACCESS{ D3D12_RENDER_PASS_ENDING_ACCESS_TYPE_PRESERVE, { } };
             }
 
-            std::get<1>(m_activeContext) = D3D12_RENDER_PASS_DEPTH_STENCIL_DESC{ frameBuffer.descriptorHandle(*m_depthStencilTarget), depthBeginAccess, stencilBeginAccess, depthEndAccess, stencilEndAccess };
+            std::get<1>(m_activeContext) = D3D12_RENDER_PASS_DEPTH_STENCIL_DESC{ frameBuffer.descriptorHandle(*m_depthStencilTarget, view.get()), depthBeginAccess, stencilBeginAccess, depthEndAccess, stencilEndAccess };
         }
 
         return m_activeContext;
@@ -179,7 +179,7 @@ public:
         return m_secondaryCommandBuffers.at(static_cast<const IFrameBuffer*>(&frameBuffer));
     }
 
-    void begin(const DirectX12RenderPass& renderPass, const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, bool external)
+    void begin(const DirectX12RenderPass& renderPass, const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, bool external, SharedPtr<const IFrameBufferView> view)
     {
         // Only begin, if we are currently not running.
         if (m_activeFrameBuffer != nullptr) [[unlikely]]
@@ -191,7 +191,7 @@ public:
         try
         {
             // Initialize the render pass context.
-            auto& context = renderTargetContext(frameBuffer);
+            auto& context = renderTargetContext(frameBuffer, view);
 
             // Declare render pass input transition barriers for render targets and input attachments.
             auto syncBefore = external ? PipelineStage::All : PipelineStage::None;
@@ -382,7 +382,7 @@ UInt32 DirectX12RenderPass::viewMask() const noexcept
     return m_impl->m_viewMask;
 }
 
-void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer) const
+void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     // Create the primary command buffer for the render pass.
     auto primaryCommandBuffer = m_impl->m_queue->createCommandBuffer(false);
@@ -391,10 +391,10 @@ void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer) const
     std::as_const(*primaryCommandBuffer).handle()->SetName(Widen(std::format("{0} Primary Commands", this->name())).c_str());
 #endif
 
-    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false);
+    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false, view);
 }
 
-void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer) const
+void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     if (commandBuffer.secondary() || !commandBuffer.recording()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be a primary command buffer that is still recording.");
@@ -402,7 +402,7 @@ void DirectX12RenderPass::begin(const DirectX12FrameBuffer& frameBuffer, const D
     if (commandBuffer.queue().get() != m_impl->m_queue.get()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be created from the render pass queue.");
 
-    m_impl->begin(*this, frameBuffer, commandBuffer, true);
+    m_impl->begin(*this, frameBuffer, commandBuffer, true, view);
 }
 
 UInt64 DirectX12RenderPass::end() const
