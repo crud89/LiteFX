@@ -7785,13 +7785,14 @@ namespace LiteFX::Rendering {
         ///
         /// @par Example
         /// @code
-        /// auto callback = [this](Optional<UInt64> renderTargetId, Size2d size, ResourceUsage usage, Format format, MultiSamplingLevel samples, const String& name) { return
-        /// m_device->factory().createTexture(name, format, size, ImageDimensions::DIM_2, 1u, 1u, samples, usage); // Emulates the default behavior. };
+        /// auto callback = [this](Optional<UInt64> renderTargetId, Size2d size, ResourceUsage usage, Format format, MultiSamplingLevel samples, ImageDimensions dimensions, UInt32 layers, const String& name) { 
+        ///     return m_device->factory().createTexture(name, format, size, dimensions, 1u, layers, samples, usage); // Emulates the default behavior. 
+        /// };
         /// @endcode
         ///
         /// @ref resize
         template <typename TImage>
-        using allocation_callback_type = std::function<SharedPtr<const TImage>(Optional<UInt64>, Size2d, ResourceUsage, Format, MultiSamplingLevel, const String&)>;
+        using allocation_callback_type = std::function<SharedPtr<const TImage>(Optional<UInt64>, Size2d, ResourceUsage, Format, MultiSamplingLevel, ImageDimensions, UInt32, const String&)>;
 
     public:
         /// @brief Event arguments that are published to subscribers when a frame buffer gets resized.
@@ -8020,9 +8021,10 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(format, samples, usage);
+        inline auto addImage(this TSelf&& self, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(format, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8031,8 +8033,9 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        inline void addImage(Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) {
-            this->addImage("", format, samples, usage);
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        inline void addImage(Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) {
+            this->addImage("", format, samples, usage, dimensions);
         }
 
         /// @brief Adds an image to the frame buffer.
@@ -8041,9 +8044,10 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, StringView name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(name, format, samples, usage);
+        inline auto addImage(this TSelf&& self, StringView name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(name, format, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8053,17 +8057,19 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         /// @throws InvalidArgumentException Thrown, if another image with the same name as provided in @p name has already been added to the frame buffer.
-        virtual void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) = 0;
+        virtual void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) = 0;
 
         /// @brief Adds an image for a render target to the frame buffer.
         ///
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(renderTarget, samples, usage);
+        inline auto addImage(this TSelf&& self, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(renderTarget, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8072,8 +8078,9 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        inline void addImage(const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) {
-            this->addImage(renderTarget.name(), renderTarget, samples, usage);
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        inline void addImage(const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) {
+            this->addImage(renderTarget.name(), renderTarget, samples, usage, dimensions);
         }
 
         /// @brief Adds an image for a render target to the frame buffer.
@@ -8082,9 +8089,10 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, StringView name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(name, renderTarget, samples, usage);
+        inline auto addImage(this TSelf&& self, StringView name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(name, renderTarget, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8094,7 +8102,8 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        virtual void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) = 0;
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        virtual void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) = 0;
 
         /// @brief Adds multiple images for a set of render targets to the frame buffer.
         ///
@@ -8103,9 +8112,10 @@ namespace LiteFX::Rendering {
         /// @param renderTargets The render targets for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImages(this TSelf&& self, Span<const RenderTarget> renderTargets, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            std::ranges::for_each(renderTargets, [&](auto& renderTarget) { self.addImage(renderTarget.name(), renderTarget, samples, usage); });
+        inline auto addImages(this TSelf&& self, Span<const RenderTarget> renderTargets, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            std::ranges::for_each(renderTargets, [&](auto& renderTarget) { self.addImage(renderTarget.name(), renderTarget, samples, usage, dimensions); });
             return std::forward<TSelf>(self);
         }
 

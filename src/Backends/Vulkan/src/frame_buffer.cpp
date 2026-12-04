@@ -23,6 +23,8 @@ public:
     VulkanFrameBufferImpl(const VulkanDevice& device, Size2d renderArea, Optional<allocation_callback_type> allocationCallback = std::nullopt, UInt32 layers = 1u) :
         m_device(device.weak_from_this()), m_size(std::move(renderArea)), m_allocationCallback(std::move(allocationCallback)), m_layers(layers)
 	{
+        if (layers == 0u) [[unlikely]]
+            throw ArgumentOutOfRangeException("layers", "The number of layers for an image in a frame buffer must be non-zero.");
 	}
 
     VulkanFrameBufferImpl(VulkanFrameBufferImpl&&) noexcept = default;
@@ -42,16 +44,19 @@ public:
     }
 
 private:
-    inline SharedPtr<const IVulkanImage> createImage(const VulkanDevice& device, Optional<UInt64> renderTargetId, const Size2d& size, ResourceUsage usage, Format format, MultiSamplingLevel samples, const String& name) const {
-        if (this->m_allocationCallback.has_value())
-        {
-            auto image = m_allocationCallback.value()(renderTargetId, size, usage, format, samples, name);
+    inline SharedPtr<const IVulkanImage> createImage(const VulkanDevice& device, Optional<UInt64> renderTargetId, const Size2d& size, ResourceUsage usage, Format format, MultiSamplingLevel samples, ImageDimensions dimensions, const String& name) const {
+        // Validate cube image size.
+        if (dimensions == ImageDimensions::CUBE && (m_size.width() != m_size.height())) [[unlikely]]
+            throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's size must be square.");
+
+        if (this->m_allocationCallback.has_value()) {
+            auto image = m_allocationCallback.value()(renderTargetId, size, usage, format, samples, dimensions, m_layers, name);
 
             if (image != nullptr)
                 return image;
         }
 
-        return device.factory().createTexture(name, format, size, ImageDimensions::DIM_2, 1u, 1u, samples, usage);
+        return device.factory().createTexture(name, format, size, dimensions, 1u, m_layers, samples, usage);
     }
 
 public:
@@ -147,7 +152,7 @@ public:
                     renderTargetId = renderTarget->first;
 
                 auto format = image->format();
-                auto newImage = this->createImage(*device, renderTargetId, renderArea, image->usage(), format, image->samples(), image->name());
+                auto newImage = this->createImage(*device, renderTargetId, renderArea, image->usage(), format, image->samples(), image->dimensions(), image->name());
                 imageReplacements[image.get()] = newImage;
 
                 barrier->transition(*newImage, ResourceAccess::None, ResourceAccess::None, ImageLayout::Undefined, ImageLayout::Common);
@@ -294,8 +299,16 @@ const IVulkanImage& VulkanFrameBuffer::resolveImage(UInt64 hash) const
     return *m_impl->m_mappedRenderTargets[hash];
 }
 
-void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplingLevel samples, ResourceUsage usage)
+void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
+    // Validate cube-map frame buffer layout.
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+        throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
+
+    // Reject DIM_1 and DIM_3 images.
+    if (dimensions == ImageDimensions::DIM_1 || dimensions == ImageDimensions::DIM_3) [[unlikely]]
+        throw InvalidArgumentException("dimensions", "Frame buffers must only contain 2D or cube images.");
+
     // Check if the device is still valid.
     auto device = m_impl->m_device.lock();
 
@@ -309,7 +322,7 @@ void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplin
         throw InvalidArgumentException("name", "Another image with the name {0} does already exist within the frame buffer.", name);
 
     // Add a new image...
-    auto newImage = m_impl->createImage(*device, nameHash, m_impl->m_size, usage, format, samples, name);
+    auto newImage = m_impl->createImage(*device, nameHash, m_impl->m_size, usage, format, samples, dimensions, name);
     m_impl->m_images.push_back(newImage);
 
     // ... and make sure it is in the right layout.
@@ -327,8 +340,16 @@ void VulkanFrameBuffer::addImage(const String& name, Format format, MultiSamplin
     queue.waitFor(fence);
 }
 
-void VulkanFrameBuffer::addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples, ResourceUsage usage)
+void VulkanFrameBuffer::addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples, ResourceUsage usage, ImageDimensions dimensions)
 {
+    // Validate cube-map frame buffer layout.
+    if (dimensions == ImageDimensions::CUBE && (m_impl->m_layers == 0u || m_impl->m_layers % 6u > 0u)) [[unlikely]]
+        throw InvalidArgumentException("dimensions", "If a cube image is added to a frame buffer, the frame buffer's layer count must be a multiple of 6.");
+
+    // Reject DIM_1 and DIM_3 images.
+    if (dimensions == ImageDimensions::DIM_1 || dimensions == ImageDimensions::DIM_3) [[unlikely]]
+        throw InvalidArgumentException("dimensions", "Frame buffers must only contain 2D or cube images.");
+
     // Check if the device is still valid.
     auto device = m_impl->m_device.lock();
 
@@ -344,7 +365,7 @@ void VulkanFrameBuffer::addImage(const String& name, const RenderTarget& renderT
     // Add a new image...
     auto index = m_impl->m_images.size();
     auto format = renderTarget.format();
-    auto newImage = m_impl->createImage(*device, nameHash, m_impl->m_size, usage, format, samples, name);
+    auto newImage = m_impl->createImage(*device, nameHash, m_impl->m_size, usage, format, samples, dimensions, name);
     m_impl->m_images.push_back(newImage);
 
     // ... and make sure it is in the right layout.
