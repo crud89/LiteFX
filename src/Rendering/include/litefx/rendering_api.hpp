@@ -3922,6 +3922,60 @@ namespace LiteFX::Rendering {
     public:
         ~IDescriptorLayout() noexcept override = default;
 
+    protected:
+        /// @brief Returns the buffer type that binds to a descriptor of @p descriptorType.
+        /// 
+        /// @param descriptorType The type of the descriptor to bind.
+        /// @return The type of the buffer that binds to the descriptor.
+        static constexpr BufferType getBufferType(DescriptorType descriptorType) noexcept {
+            switch (descriptorType)
+            {
+            case DescriptorType::ConstantBuffer:
+                return BufferType::Uniform;
+            case DescriptorType::RWStructuredBuffer:
+            case DescriptorType::StructuredBuffer:
+            case DescriptorType::RWByteAddressBuffer:
+            case DescriptorType::ByteAddressBuffer:
+                return BufferType::Storage;
+            case DescriptorType::RWBuffer:
+            case DescriptorType::Buffer:
+                return BufferType::Texel;
+            case DescriptorType::AccelerationStructure:
+                return BufferType::AccelerationStructure;
+            default:
+                return BufferType::Other;
+            }
+        }
+
+        /// @brief Validates the image layout provided for a descriptor type.
+        /// 
+        /// @param descriptorType The type of the descriptor to bind.
+        /// @param imageLayout The image layout provided for the descriptor.
+        /// @throws InvalidArgumentException Thrown if the image layout is not compatible with the descriptor type.
+        static constexpr void validateImageLayout(DescriptorType descriptorType, DescriptorImageLayout imageLayout) {
+            switch (descriptorType)
+            {
+            case DescriptorType::RWTexture:
+                if (imageLayout == DescriptorImageLayout::TextureCube || imageLayout == DescriptorImageLayout::TextureCubeArray) [[unlikely]]
+                    throw InvalidArgumentException("imageLayout", "A descriptor that binds a writable image must not use `DescriptorImageLayout::TextureCube` or `DescriptorImageLayout::TextureCubeArray`.");
+
+                break;
+            case DescriptorType::InputAttachment:
+                if (imageLayout != DescriptorImageLayout::Texture2D && imageLayout != DescriptorImageLayout::Texture2DArray) [[unlikely]]
+                    throw InvalidArgumentException("imageLayout", "A descriptor that binds an input attachment must use `DescriptorImageLayout::Texture2D` or `DescriptorImageLayout::Texture2DArray`.");
+
+                break;
+            case DescriptorType::Texture:
+                break;
+            default:
+                // Image layout is ignored for non-image descriptors.
+                return;
+            }
+
+            if (imageLayout == DescriptorImageLayout::None) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "A descriptor that binds an image must not use `DescriptorImageLayout::None`.");
+        }
+
     public:
         /// @brief Returns the type of the descriptor.
         ///

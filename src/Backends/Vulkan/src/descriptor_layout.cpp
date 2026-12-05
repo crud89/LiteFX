@@ -24,28 +24,8 @@ public:
     VulkanDescriptorLayoutImpl(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
         m_elementSize(elementSize), m_binding(binding), m_descriptors(descriptors), m_inputAttachmentIndex(0), m_descriptorType(type), m_unbounded(unbounded), m_local(local), m_imageLayout(imageLayout)
     {
-        switch (m_descriptorType)
-        {
-        case DescriptorType::ConstantBuffer:
-            m_bufferType = BufferType::Uniform;
-            break;
-        case DescriptorType::RWStructuredBuffer:
-        case DescriptorType::StructuredBuffer:
-        case DescriptorType::RWByteAddressBuffer:
-        case DescriptorType::ByteAddressBuffer:
-            m_bufferType = BufferType::Storage;
-            break;
-        case DescriptorType::RWBuffer:
-        case DescriptorType::Buffer:
-            m_bufferType = BufferType::Texel;
-            break;
-        case DescriptorType::AccelerationStructure:
-            m_bufferType = BufferType::AccelerationStructure;
-            break;
-        default:
-            m_bufferType = BufferType::Other;
-            break;
-        }
+        m_bufferType = VulkanDescriptorLayout::getBufferType(type);
+        VulkanDescriptorLayout::validateImageLayout(type, imageLayout);
     }
 
     VulkanDescriptorLayoutImpl(const IVulkanSampler& staticSampler, UInt32 binding, bool local) :
