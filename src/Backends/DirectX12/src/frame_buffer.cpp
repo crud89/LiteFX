@@ -170,7 +170,7 @@ public:
                 {
                     D3D12_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc = { .Format = DX12::getFormat(format) };
 
-                    if (m_layers == 1u) {
+                    if (image->layers() == 1u) {
                         depthStencilViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_DSV_DIMENSION_TEXTURE2D : D3D12_DSV_DIMENSION_TEXTURE2DMS;
                         depthStencilViewDesc.Texture2D = { .MipSlice = 0u }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
@@ -187,7 +187,7 @@ public:
                 {
                     D3D12_RENDER_TARGET_VIEW_DESC renderTargetViewDesc = { .Format = DX12::getFormat(format) };
 
-                    if (m_layers == 1u) {
+                    if (image->layers() == 1u) {
                         renderTargetViewDesc.ViewDimension = samples == MultiSamplingLevel::x1 ? D3D12_RTV_DIMENSION_TEXTURE2D : D3D12_RTV_DIMENSION_TEXTURE2DMS;
                         renderTargetViewDesc.Texture2D = { .MipSlice = 0u, .PlaneSlice = 0u }; // NOLINT(cppcoreguidelines-pro-type-union-access)
                     }
