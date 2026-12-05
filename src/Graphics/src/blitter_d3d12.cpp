@@ -41,8 +41,8 @@ public:
 		// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers)
 		auto bufferLayouts = Array<DirectX12DescriptorLayout>{ 
 			{ DescriptorType::ConstantBuffer, 0, 16 }, 
-			{ DescriptorType::Texture, 1, 0 }, 
-			{ DescriptorType::RWTexture, 2, 0 },
+			{ DescriptorType::Texture, 1, 0, DescriptorImageLayout::Texture2DArray },
+			{ DescriptorType::RWTexture, 2, 0, DescriptorImageLayout::Texture2DArray },
 			{ *sampler, 3 } // Static sampler at s3.
 		};
 		Array<SharedPtr<DirectX12DescriptorSetLayout>> descriptorSetLayouts;
