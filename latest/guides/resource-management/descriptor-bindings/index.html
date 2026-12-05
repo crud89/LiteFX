@@ -18,14 +18,14 @@
         <link rel="prev" href="../buffers-textures-samplers/">
       
       
-        <link rel="next" href="../../../tutorials/">
+        <link rel="next" href="../../synchronization/">
       
       
         
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -543,74 +543,6 @@
                 
   
   
-  
-  
-    
-    
-      
-        
-          
-        
-      
-        
-      
-        
-      
-        
-      
-        
-      
-        
-      
-    
-    
-    
-      
-      
-    
-    
-      
-        
-        
-      
-    
-    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
-      
-        
-  
-  
-  
-    <a href="../../synchronization/" class="md-nav__link">
-      
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Synchronization
-  
-
-    
-  </span>
-  
-  
-
-      
-        <span class="md-nav__icon md-icon"></span>
-      
-    </a>
-  
-
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -639,7 +571,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -661,14 +593,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_2_4">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_3">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -844,6 +776,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Images">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#image-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Image layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -868,6 +817,74 @@
             
           </ul>
         </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../synchronization/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Synchronization
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
       
     </li>
   
@@ -1132,6 +1149,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Images">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#image-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Image layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1279,8 +1313,8 @@ of descriptor:</p>
 <td>A single level of a writable texture</td>
 </tr>
 <tr>
-<td><code>DescriptorBinding::inputAttachment(image)</code></td>
-<td>An input attachment</td>
+<td><code>DescriptorBinding::inputAttachment(image, firstLayer, layers)</code></td>
+<td>An input attachment, optionally a range of its layers</td>
 </tr>
 <tr>
 <td><code>DescriptorBinding::sampler(sampler)</code></td>
@@ -1308,14 +1342,20 @@ that only need a few of the fields. A binding without a resource binds nothing, 
 later.</p>
 <p><em>Descriptor ranges</em>, which hold descriptors directly on the global descriptor heap (see the <a href="../../../tutorials/samples-advanced/dynamic-descriptors/">dynamic descriptors
 sample</a>), are updated with the same bindings. A range has no layout that defines
-descriptor types, so the type is passed along with the bindings. The binding point selects the descriptor within the range: <code>at(index)</code>
-starts binding at descriptor <code>index</code>, and without it, a binding in a list starts at its position in that list:</p>
+descriptor types, so the type is passed along with the bindings, and for images also the <a href="#image-layouts">image layout</a> the shader
+accesses them with. The binding point selects the descriptor within the range: <code>at(index)</code> starts binding at descriptor <code>index</code>, and without
+it, a binding in a list starts at its position in that list:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1">// Bind the instances, starting at the first descriptor of the range.</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">descriptorRange</span><span class="o">-&gt;</span><span class="n">update</span><span class="p">(</span><span class="n">DescriptorType</span><span class="o">::</span><span class="n">StructuredBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">DescriptorBinding</span><span class="o">::</span><span class="n">structuredBuffer</span><span class="p">(</span><span class="o">*</span><span class="n">instanceBuffer</span><span class="p">,</span><span class="w"> </span><span class="mi">0u</span><span class="p">,</span><span class="w"> </span><span class="n">NUM_INSTANCES</span><span class="p">));</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1">// Bind another buffer to the descriptor at index 16 of the range.</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">descriptorRange</span><span class="o">-&gt;</span><span class="n">update</span><span class="p">(</span><span class="n">DescriptorType</span><span class="o">::</span><span class="n">StructuredBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">DescriptorBinding</span><span class="o">::</span><span class="n">structuredBuffer</span><span class="p">(</span><span class="o">*</span><span class="n">otherBuffer</span><span class="p">).</span><span class="n">at</span><span class="p">(</span><span class="mi">16</span><span class="p">));</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1">// Bind a texture to the descriptor at index 32 of the range, for a shader that accesses it as `Texture2D`.</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">descriptorRange</span><span class="o">-&gt;</span><span class="n">update</span><span class="p">(</span><span class="n">DescriptorType</span><span class="o">::</span><span class="n">Texture</span><span class="p">,</span><span class="w"> </span><span class="n">DescriptorBinding</span><span class="o">::</span><span class="n">texture</span><span class="p">(</span><span class="o">*</span><span class="n">texture</span><span class="p">).</span><span class="n">at</span><span class="p">(</span><span class="mi">32</span><span class="p">),</span><span class="w"> </span><span class="n">DescriptorImageLayout</span><span class="o">::</span><span class="n">Texture2D</span><span class="p">);</span>
 </code></pre></div>
+<p>The image layout is required for image descriptors (<code>Texture</code>, <code>RWTexture</code> and <code>InputAttachment</code>), and ignored for all others. Updating an
+image descriptor without it throws.</p>
 <h2 id="buffers">Buffers<a class="headerlink" href="#buffers" title="Permanent link">&para;</a></h2>
 <p>The type of a buffer decides which descriptors it can be bound to. Descriptors that allow shaders to write additionally require the buffer to
 be created with <code>ResourceUsage::AllowWrite</code>:</p>
@@ -1423,11 +1463,90 @@ such a buffer.</p>
 <ul>
 <li><strong>Writable images</strong> (<code>RWTexture</code>) must be created with <code>ResourceUsage::AllowWrite</code>, and their format must support storage reads and writes
   on the device. You can check that with <code>IGraphicsDevice::supportsStorageImageFormat</code>.</li>
-<li><strong>The mip levels and layers you bind</strong> have to lie within the image.</li>
+<li><strong>The mip levels and layers you bind</strong> have to lie within the image, and match the descriptor's <a href="#image-layouts">image layout</a>.</li>
 <li><strong>3D images</strong> are always bound with their full depth: Vulkan cannot select individual depth slices.</li>
 <li><strong>Multisampled images</strong> have no mip levels, so only their first level can be bound.</li>
-<li><strong>Cube map arrays</strong> are currently not supported.</li>
 </ul>
+<h3 id="image-layouts">Image layouts<a class="headerlink" href="#image-layouts" title="Permanent link">&para;</a></h3>
+<p>An image can be accessed in different ways: a cube map, for example, can be sampled as a <code>TextureCube</code>, or its faces as a <code>Texture2DArray</code>.
+How the shader declares the descriptor is its <em>image layout</em>, a <code>DescriptorImageLayout</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Image layout</th>
+<th>HLSL</th>
+<th>Bindable images</th>
+<th>Bindable layers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Texture1D</code></td>
+<td><code>Texture1D</code>, <code>RWTexture1D</code></td>
+<td>1D</td>
+<td>The first layer only</td>
+</tr>
+<tr>
+<td><code>Texture1DArray</code></td>
+<td><code>Texture1DArray</code>, <code>RWTexture1DArray</code></td>
+<td>1D</td>
+<td>Any range</td>
+</tr>
+<tr>
+<td><code>Texture2D</code></td>
+<td><code>Texture2D</code>, <code>RWTexture2D</code>, <code>Texture2DMS</code></td>
+<td>2D and cube</td>
+<td>The first layer only</td>
+</tr>
+<tr>
+<td><code>Texture2DArray</code></td>
+<td><code>Texture2DArray</code>, <code>RWTexture2DArray</code>, <code>Texture2DMSArray</code></td>
+<td>2D and cube</td>
+<td>Any range</td>
+</tr>
+<tr>
+<td><code>Texture3D</code></td>
+<td><code>Texture3D</code>, <code>RWTexture3D</code></td>
+<td>3D</td>
+<td>All (the full depth)</td>
+</tr>
+<tr>
+<td><code>TextureCube</code></td>
+<td><code>TextureCube</code></td>
+<td>Cube</td>
+<td>The first 6 layers</td>
+</tr>
+<tr>
+<td><code>TextureCubeArray</code></td>
+<td><code>TextureCubeArray</code></td>
+<td>Cube</td>
+<td>A multiple of 6 layers</td>
+</tr>
+</tbody>
+</table>
+<p>Binding an image that does not fit the layout throws. Note that a <code>Texture2D</code> descriptor can only bind the first layer of an image: to access
+another face of a cube map, or another layer of an array image, declare the descriptor as <code>Texture2DArray</code> and bind the layers you need. Two
+descriptor types restrict the layouts further:</p>
+<ul>
+<li><strong><code>RWTexture</code></strong> cannot use <code>TextureCube</code> or <code>TextureCubeArray</code>: shaders write cube maps through a <code>RWTexture2DArray</code>.</li>
+<li><strong><code>InputAttachment</code></strong> must use <code>Texture2D</code> or <code>Texture2DArray</code>.</li>
+</ul>
+<p>For descriptor sets, you rarely need to state the layout: the engine takes it from the shader through reflection, along with the descriptor
+type. You only provide it in two cases:</p>
+<ul>
+<li><strong>When defining a descriptor set layout yourself</strong> instead of reflecting it, with <code>withTexture(binding, imageLayout)</code>,
+  <code>withTextureArray(binding, imageLayout, descriptors)</code> or <code>withInputAttachment(binding, imageLayout)</code> on the descriptor set layout builder.
+  <code>withTexture</code> and <code>withTextureArray</code> without a layout default to <code>Texture2D</code>.</li>
+<li><strong>When updating a descriptor range</strong>, which has no layout (see <a href="#describing-bindings">describing bindings</a>).</li>
+</ul>
+<div class="admonition info">
+<p class="admonition-title">Input attachments of layered frame buffers</p>
+<p>Frame buffers can contain images with multiple layers, for example to render into all faces of a cube map in one render pass. Input
+attachments of such frame buffers are bound as array views over the layers the render pass renders into, even if it renders into a
+single layer. Declare them as <code>Texture2DArray</code> in the shader, and address the layers relative to the first one (i.e. read index 0, if a
+single layer is bound). <code>DescriptorBinding::inputAttachment(image, firstLayer, layers)</code> selects the layers explicitly, and the image
+layout of the descriptor must be <code>Texture2DArray</code>.</p>
+</div>
 <div class="admonition tip">
 <p class="admonition-title">Prefer RGBA for images written by shaders</p>
 <p>HLSL accesses <code>RWTexture</code> without declaring a format in the shader. Vulkan does not guarantee that BGRA formats such as <code>B8G8R8A8_UNORM</code>
@@ -1489,13 +1608,13 @@ sample</a> does this.</p>
         
         
           
-          <a href="../../../tutorials/" class="md-footer__link md-footer__link--next" aria-label="Next: Tutorials">
+          <a href="../../synchronization/" class="md-footer__link md-footer__link--next" aria-label="Next: Synchronization">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Tutorials
+                Synchronization
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -1568,7 +1687,7 @@ sample</a> does this.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.path", "navigation.prune", "navigation.top", "navigation.footer", "navigation.indexes", "search.suggest", "search.highlight", "content.code.copy", "content.action.edit", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

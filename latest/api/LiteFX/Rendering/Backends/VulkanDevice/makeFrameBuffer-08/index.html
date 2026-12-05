@@ -18,14 +18,14 @@
         <link rel="prev" href="../makeBarrier/">
       
       
-        <link rel="next" href="../makeFrameBuffer-00/">
+        <link rel="next" href="../makeFrameBuffer-02/">
       
       
         
       
       
       <link rel="icon" href="../../../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1195,6 +1195,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -3065,6 +3069,8 @@
       
         
       
+        
+      
     
     
     
@@ -3751,6 +3757,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -5303,6 +5313,8 @@
       
         
           
+        
+      
         
       
         
@@ -8233,6 +8245,8 @@
       
         
       
+        
+      
     
     
     
@@ -10535,7 +10549,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../makeFrameBuffer-00/" class="md-nav__link">
+      <a href="../makeFrameBuffer-02/" class="md-nav__link">
         
   
   
@@ -10563,7 +10577,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../makeFrameBuffer-07/" class="md-nav__link">
+      <a href="../makeFrameBuffer-05/" class="md-nav__link">
         
   
   
@@ -10591,7 +10605,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../makeFrameBuffer-09/" class="md-nav__link">
+      <a href="../makeFrameBuffer-07/" class="md-nav__link">
         
   
   
@@ -10619,7 +10633,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../makeFrameBuffer-0c/" class="md-nav__link">
+      <a href="../makeFrameBuffer-0f3/" class="md-nav__link">
         
   
   
@@ -10647,7 +10661,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../makeFrameBuffer-0f/" class="md-nav__link">
+      <a href="../makeFrameBuffer-0fa/" class="md-nav__link">
         
   
   
@@ -11663,6 +11677,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -13257,6 +13275,8 @@
       
         
           
+        
+      
         
       
         
@@ -15742,6 +15762,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../DescriptorImageLayout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DescriptorImageLayout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -17877,6 +17925,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -18315,6 +18369,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -18341,6 +18399,74 @@
     
   
     IFrameBuffer
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../IFrameBufferView/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IFrameBufferView
   
 
     
@@ -20057,6 +20183,8 @@
       
         
           
+        
+      
         
       
         
@@ -28008,37 +28136,43 @@
 <h1 id="litefxrenderingbackendsvulkandevicemakeframebuffer"><code>LiteFX::Rendering::Backends::VulkanDevice::makeFrameBuffer</code><a class="headerlink" href="#litefxrenderingbackendsvulkandevicemakeframebuffer" title="Permanent link">&para;</a></h1>
 <p>Creates a new frame buffer instance.</p>
 <h2 id="synopses">Synopses<a class="headerlink" href="#synopses" title="Permanent link">&para;</a></h2>
-<p>Declared in <code>&lt;<a href="https://github.com/crud89/LiteFX/blob/6ff95ee13e3d810c1aa1db22ae2ab24fdc8e5036/src/Backends/Vulkan/include/litefx/backends/vulkan.hpp#L2682">litefx/backends/vulkan.hpp</a>&gt;</code></p>
+<p>Declared in <code>&lt;<a href="https://github.com/crud89/LiteFX/blob/f323be9e55afc1fcb993a09d6bb630433704fe52/src/Backends/Vulkan/include/litefx/backends/vulkan.hpp#L2716">litefx/backends/vulkan.hpp</a>&gt;</code></p>
 <p>Creates a new frame buffer instance.</p>
-<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-0c/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="p">;</span></code></pre></div>
+<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-0f3/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/UInt32/"><span class="n">UInt32</span></a><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1u</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="p">;</span></code></pre></div>
 
-<p><span class="small"><a href="../makeFrameBuffer-0c/"><em>» more...</em></a></span></p>
+<p><span class="small"><a href="../makeFrameBuffer-0f3/"><em>» more...</em></a></span></p>
 <p>Creates a new frame buffer instance.</p>
-<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">,</span><span class="w"> </span><span class="na">dllexport</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">VulkanFrameBuffer</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-07/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
+<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">,</span><span class="w"> </span><span class="na">dllexport</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">VulkanFrameBuffer</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-02/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
 </span><span class="w">    </span><a href="../../../../StringView/"><span class="n">StringView</span></a><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w">
-</span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span></code></pre></div>
+</span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/UInt32/"><span class="n">UInt32</span></a><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1u</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span></code></pre></div>
+
+<p><span class="small"><a href="../makeFrameBuffer-02/"><em>» more...</em></a></span></p>
+<p>Creates a new frame buffer instance.</p>
+<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-07/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">frame_buffer_type</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/UInt32/"><span class="n">UInt32</span></a><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1u</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="p">;</span></code></pre></div>
 
 <p><span class="small"><a href="../makeFrameBuffer-07/"><em>» more...</em></a></span></p>
 <p>Creates a new frame buffer instance.</p>
-<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-0f/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
-</span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
-</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">frame_buffer_type</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="p">;</span></code></pre></div>
-
-<p><span class="small"><a href="../makeFrameBuffer-0f/"><em>» more...</em></a></span></p>
-<p>Creates a new frame buffer instance.</p>
-<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-00/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
+<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">frame_buffer_type</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-05/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
 </span><span class="w">    </span><a href="../../../../StringView/"><span class="n">StringView</span></a><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w">
 </span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
-</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">frame_buffer_type</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span></code></pre></div>
+</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">frame_buffer_type</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/UInt32/"><span class="n">UInt32</span></a><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1u</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span></code></pre></div>
 
-<p><span class="small"><a href="../makeFrameBuffer-00/"><em>» more...</em></a></span></p>
+<p><span class="small"><a href="../makeFrameBuffer-05/"><em>» more...</em></a></span></p>
 <p>Creates a new frame buffer instance.</p>
-<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">,</span><span class="w"> </span><span class="na">dllexport</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">VulkanFrameBuffer</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-09/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
+<div class="language-cpp highlight"><pre><span></span><code><span class="p">[[</span><span class="na">dllimport</span><span class="p">,</span><span class="w"> </span><span class="na">nodiscard</span><span class="p">,</span><span class="w"> </span><span class="na">dllexport</span><span class="p">]]</span><span class="w"> </span><span class="k">virtual</span><span class="w"> </span><a href="../../../../SharedPtr/"><span class="n">SharedPtr</span><span class="o">&lt;</span><span class="n">VulkanFrameBuffer</span><span class="o">&gt;</span></a><span class="w"> </span><a href="../makeFrameBuffer-0fa/"><span class="n">makeFrameBuffer</span></a><span class="p">(</span><span class="w">
 </span><span class="w">    </span><a href="../../../../StringView/"><span class="n">StringView</span></a><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w">
 </span><span class="w">    </span><a href="../../../../Math/Size2d/"><span class="n">Size2d</span></a><span class="w"> </span><span class="k">const</span><span class="o">&amp;</span><span class="w"> </span><span class="n">renderArea</span><span class="p">,</span><span class="w">
-</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">FrameBuffer</span><span class="o">&lt;</span><span class="n">IVulkanImage</span><span class="o">&gt;</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span></code></pre></div>
+</span><span class="w">    </span><a href="../../../IFrameBuffer/allocation_callback_type/"><span class="n">FrameBuffer</span><span class="o">&lt;</span><span class="n">IVulkanImage</span><span class="o">&gt;</span><span class="o">:</span><span class="o">:</span><span class="n">allocation_callback_type</span></a><span class="w"> </span><span class="n">allocationCallback</span><span class="p">,</span><span class="w">
+</span><span class="w">    </span><a href="../../../../Math/UInt32/"><span class="n">UInt32</span></a><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1u</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span></code></pre></div>
 
-<p><span class="small"><a href="../makeFrameBuffer-09/"><em>» more...</em></a></span></p>
+<p><span class="small"><a href="../makeFrameBuffer-0fa/"><em>» more...</em></a></span></p>
 <h2 id="return-value">Return Value<a class="headerlink" href="#return-value" title="Permanent link">&para;</a></h2>
 <p>The instance of the frame buffer.</p>
 <div class="admonition note" markdown="0"><p class="admonition-title">Note</p>
@@ -28050,6 +28184,7 @@
 <thead><tr><th>Name</th><th>Description</th></tr></thead>
 <tbody>
 <tr><td><b>renderArea</b></td><td>The initial render area of the frame buffer.</td></tr>
+<tr><td><b>layers</b></td><td>The number of layers in the frame buffer.</td></tr>
 <tr><td><b>name</b></td><td>The name of the frame buffer.</td></tr>
 <tr><td><b>allocationCallback</b></td><td>A callback that gets invoked, when the frame buffer allocates a new image.</td></tr>
 </tbody>
@@ -28109,7 +28244,7 @@
         
         
           
-          <a href="../makeFrameBuffer-00/" class="md-footer__link md-footer__link--next" aria-label="Next: makeFrameBuffer (1)">
+          <a href="../makeFrameBuffer-02/" class="md-footer__link md-footer__link--next" aria-label="Next: makeFrameBuffer (1)">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
@@ -28188,7 +28323,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../../../../..", "features": ["navigation.tabs", "navigation.path", "navigation.prune", "navigation.top", "navigation.footer", "navigation.indexes", "search.suggest", "search.highlight", "content.code.copy", "content.action.edit", "toc.follow", "toc.integrate"], "search": "../../../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
