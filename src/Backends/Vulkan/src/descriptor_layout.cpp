@@ -4,6 +4,17 @@
 using namespace LiteFX::Rendering::Backends;
 
 // ------------------------------------------------------------------------------------------------
+// Helper functions.
+// ------------------------------------------------------------------------------------------------
+
+static constexpr bool isImageDescriptor(DescriptorType descriptorType) {
+    return
+        descriptorType == DescriptorType::Texture ||
+        descriptorType == DescriptorType::RWTexture ||
+        descriptorType == DescriptorType::InputAttachment;
+}
+
+// ------------------------------------------------------------------------------------------------
 // Implementation.
 // ------------------------------------------------------------------------------------------------
 
@@ -46,7 +57,7 @@ public:
 // ------------------------------------------------------------------------------------------------
 
 VulkanDescriptorLayout::VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-    VulkanDescriptorLayout(type, binding, elementSize, DescriptorImageLayout::None, descriptors, unbounded, local)
+    VulkanDescriptorLayout(type, binding, elementSize, isImageDescriptor(type) ? DescriptorImageLayout::Texture2D : DescriptorImageLayout::None, descriptors, unbounded, local)
 {
 }
 

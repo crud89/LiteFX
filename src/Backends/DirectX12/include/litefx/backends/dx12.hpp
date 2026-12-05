@@ -718,6 +718,8 @@ namespace LiteFX::Rendering::Backends {
     public:
         /// @brief Initializes a new DirectX 12 descriptor layout.
         ///
+        /// If @p type refers to an image descriptor, the image layout will be set to @ref DescriptorImageLayout::Texture2D. For all other types, it will be set to @ref DescriptorImageLayout::None.
+        /// 
         /// @param type The type of the descriptor.
         /// @param binding The binding point for the descriptor.
         /// @param elementSize The size of the descriptor.

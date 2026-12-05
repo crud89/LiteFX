@@ -570,7 +570,7 @@ namespace LiteFX::Rendering {
     /// 
     /// @see @ref IDescriptorLayout
     enum class DescriptorImageLayout {
-        /// @brief The descriptor does not bind a texture.
+        /// @brief The descriptor does not bind a texture. Invalid for image descriptors (@ref DescriptorType::Texture, @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment).
         None = 0x00,
 
         /// @brief The image is accessed as a 1D texture.

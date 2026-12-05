@@ -4,6 +4,17 @@
 using namespace LiteFX::Rendering::Backends;
 
 // ------------------------------------------------------------------------------------------------
+// Helper functions.
+// ------------------------------------------------------------------------------------------------
+
+static constexpr bool isImageDescriptor(DescriptorType descriptorType) {
+    return
+        descriptorType == DescriptorType::Texture ||
+        descriptorType == DescriptorType::RWTexture ||
+        descriptorType == DescriptorType::InputAttachment;
+}
+
+// ------------------------------------------------------------------------------------------------
 // Implementation.
 // ------------------------------------------------------------------------------------------------
 
@@ -41,7 +52,7 @@ public:
 // ------------------------------------------------------------------------------------------------
 
 DirectX12DescriptorLayout::DirectX12DescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-    DirectX12DescriptorLayout(type, binding, elementSize, DescriptorImageLayout::None, descriptors, unbounded, local)
+    DirectX12DescriptorLayout(type, binding, elementSize, isImageDescriptor(type) ? DescriptorImageLayout::Texture2D : DescriptorImageLayout::None, descriptors, unbounded, local)
 {
 }
 
