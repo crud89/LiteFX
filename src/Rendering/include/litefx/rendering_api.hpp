@@ -4503,40 +4503,97 @@ namespace LiteFX::Rendering {
 
             if (type == DescriptorType::RWTexture && !LITEFX_FLAG_IS_SET(this->usage(), ResourceUsage::AllowWrite)) [[unlikely]]
                 throw InvalidArgumentException("image", "The image is not writable and cannot be bound to a read/write descriptor.");
-
-            if (this->dimensions() == ImageDimensions::CUBE && this->layers() > 6) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
-                throw InvalidArgumentException("image", "Cube map arrays are currently not supported.");
         }
 
         /// @copydoc IBindable::validateBinding
         /// 
+        /// @param imageLayout The image layout the descriptor is declared with.
         /// @param firstLevel The first mip map level to bind.
         /// @param levels The number of mip map levels to bind.
         /// @param firstLayer The first layer to bind.
         /// @param layers The number of layers to bind.
-        inline void validateBinding(DescriptorType type, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const {
+        inline void validateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const {
             // Validate descriptor type compatibility first.
             this->validateBinding(type);
 
             // Check if the levels and layers are valid.
             UInt32 imageLevels = this->levels();
             UInt32 imageLayers = this->layers();
+            UInt32 numLayers = layers == 0 ? imageLayers - firstLayer : layers;
+
+            if (firstLevel >= imageLevels) [[unlikely]]
+                throw ArgumentOutOfRangeException("firstLevel", "The first level {0} exceeds the image's {1} levels.", firstLevel, imageLevels);
+
+            if (firstLayer >= imageLayers) [[unlikely]]
+                throw ArgumentOutOfRangeException("firstLayer", "The first layer {0} exceeds the image's {1} layers.", firstLayer, imageLayers);
+
             UInt32 numLevels = levels == 0 ? imageLevels - firstLevel : levels;
 
             if (firstLevel + numLevels > imageLevels) [[unlikely]]
                 throw ArgumentOutOfRangeException("levels", "The requested levels {0}-{1} exceed the image's {2} levels.", firstLevel, firstLevel + numLevels, imageLevels);
 
             if (this->dimensions() == ImageDimensions::DIM_3)
-            {
                 // 3D views always cover the full depth, as Vulkan cannot select depth slices.
                 if (firstLayer != 0 || layers > 1) [[unlikely]]
                     throw InvalidArgumentException("layers", "3D image descriptors cannot select depth slices.");
-            }
-            else if (firstLayer + (layers == 0 ? imageLayers - firstLayer : layers) > imageLayers) [[unlikely]]
+            else if (firstLayer + numLayers > imageLayers) [[unlikely]]
                 throw ArgumentOutOfRangeException("layers", "The requested layers exceed the image's {0} layers.", imageLayers);
 
             if (this->samples() != MultiSamplingLevel::x1 && (firstLevel != 0 || numLevels > 1)) [[unlikely]]
                 throw InvalidArgumentException("image", "Multi-sampled images don't support mip map levels.");
+
+            constexpr UInt32 CUBE_FACES = 6u;
+
+            switch (imageLayout)
+            {
+            case DescriptorImageLayout::Texture1D:
+            case DescriptorImageLayout::Texture2D:
+                if (firstLayer != 0 || numLayers != 1) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A descriptor with image layout {0} can only bind the first layer of an image, but layers {1}-{2} were requested. Use an array layout instead.", std::to_underlying(imageLayout), firstLayer, firstLayer + numLayers - 1);
+
+                break;
+            case DescriptorImageLayout::TextureCube:
+                if (firstLayer != 0 || numLayers != CUBE_FACES) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A cube map descriptor must bind the first 6 layers of an image, but layers {0}-{1} were requested. Use a cube map array layout instead.", firstLayer, firstLayer + numLayers - 1);
+
+                break;
+            case DescriptorImageLayout::TextureCubeArray:
+                if (numLayers % CUBE_FACES != 0) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A cube map array descriptor must bind a multiple of 6 layers, but {0} layers were requested.", numLayers);
+
+                break;
+            default:
+                // Array layouts can bind any range of layers and 3D images are validated above.
+                break;
+            }
+
+            // Validate the image dimensions.
+            auto dimensions = this->dimensions();
+
+            const bool dimensionsMatch = [&]() {
+                switch (imageLayout)
+                {
+                case DescriptorImageLayout::Texture1D:
+                case DescriptorImageLayout::Texture1DArray:
+                    return dimensions == ImageDimensions::DIM_1;
+                case DescriptorImageLayout::Texture2D:
+                case DescriptorImageLayout::Texture2DArray:
+                    return dimensions == ImageDimensions::DIM_2 || dimensions == ImageDimensions::CUBE;
+                case DescriptorImageLayout::Texture3D:
+                    return dimensions == ImageDimensions::DIM_3;
+                case DescriptorImageLayout::TextureCube:
+                case DescriptorImageLayout::TextureCubeArray:
+                    return dimensions == ImageDimensions::CUBE;
+                default:
+                    return false;
+                }
+            }();
+
+            if (imageLayout == DescriptorImageLayout::None) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "Images cannot be bound to a descriptor that does not declare an image layout.");
+
+            if (!dimensionsMatch) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "An image with dimensions {0} cannot be bound to a descriptor with image layout {1}.", std::to_underlying(dimensions), std::to_underlying(imageLayout));
         }
         
     public:
