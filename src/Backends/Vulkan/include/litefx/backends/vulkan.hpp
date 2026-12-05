@@ -778,8 +778,9 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Initializes a new Vulkan descriptor layout for an input attachment.
         ///
         /// @param binding The binding point for the descriptor.
-        /// @param inputAttachmentIndex If @p type equals @ref DescriptorType::InputAttachment this value specifies the index of the input attachment. Otherwise, the value is ignored.
-        VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex);
+        /// @param inputAttachmentIndex The index of the input attachment.
+        /// @param imageLayout The image layout of the input attachment, i.e., how the shader accesses it. Must be @ref DescriptorImageLayout::Texture2D or @ref DescriptorImageLayout::Texture2DArray.
+        VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex, DescriptorImageLayout imageLayout = DescriptorImageLayout::Texture2D);
 
         VulkanDescriptorLayout(VulkanDescriptorLayout&&) noexcept;
         VulkanDescriptorLayout(const VulkanDescriptorLayout&);

@@ -34,8 +34,8 @@ public:
         m_staticSampler = VulkanSampler::copy(staticSampler);
     }
 
-    VulkanDescriptorLayoutImpl(UInt32 binding, UInt32 inputAttachmentIndex) :
-        VulkanDescriptorLayoutImpl(DescriptorType::Sampler, DescriptorImageLayout::None, binding, 0, 1, false, false)
+    VulkanDescriptorLayoutImpl(UInt32 binding, UInt32 inputAttachmentIndex, DescriptorImageLayout imageLayout) :
+        VulkanDescriptorLayoutImpl(DescriptorType::InputAttachment, imageLayout, binding, 0, 1, false, false)
     {
         m_inputAttachmentIndex = inputAttachmentIndex;
     }
@@ -60,8 +60,8 @@ VulkanDescriptorLayout::VulkanDescriptorLayout(const IVulkanSampler& staticSampl
 {
 }
 
-VulkanDescriptorLayout::VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex) :
-    m_impl(binding, inputAttachmentIndex)
+VulkanDescriptorLayout::VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex, DescriptorImageLayout imageLayout) :
+    m_impl(binding, inputAttachmentIndex, imageLayout)
 {
 }
 
