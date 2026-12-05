@@ -109,10 +109,33 @@ namespace LiteFX::Rendering::Backends {
         raiseIfFailed(vkWriteResourceDescriptors(device.handle(), descriptors, infos.data(), addressRanges.data()), "Unable to write buffer descriptors.");
     }
 
-    inline void writeImageDescriptor(const VulkanDevice& device, DescriptorType type, const IVulkanImage& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, VkHostAddressRangeEXT addressRange)
+    inline VkImageViewType getImageViewType(DescriptorImageLayout imageLayout)
+    {
+        switch (imageLayout)
+        {
+        case DescriptorImageLayout::Texture1D:
+            return VK_IMAGE_VIEW_TYPE_1D;
+        case DescriptorImageLayout::Texture1DArray:
+            return VK_IMAGE_VIEW_TYPE_1D_ARRAY;
+        case DescriptorImageLayout::Texture2D:
+            return VK_IMAGE_VIEW_TYPE_2D;
+        case DescriptorImageLayout::Texture2DArray:
+            return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+        case DescriptorImageLayout::Texture3D:
+            return VK_IMAGE_VIEW_TYPE_3D;
+        case DescriptorImageLayout::TextureCube:
+            return VK_IMAGE_VIEW_TYPE_CUBE;
+        case DescriptorImageLayout::TextureCubeArray:
+            return VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
+        default: [[unlikely]]
+            throw InvalidArgumentException("imageLayout", "The image layout {0} does not describe an image view.", imageLayout);
+        }
+    }
+
+    inline void writeImageDescriptor(const VulkanDevice& device, DescriptorType type, DescriptorImageLayout imageLayout, const IVulkanImage& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, VkHostAddressRangeEXT addressRange)
     {
         // Validate the descriptor binding.
-        image.validateBinding(type, firstLevel, levels, firstLayer, layers);
+        image.validateBinding(type, imageLayout, firstLevel, levels, firstLayer, layers);
 
         VkDescriptorType descriptorType{};
 
@@ -128,15 +151,16 @@ namespace LiteFX::Rendering::Backends {
         if (type == DescriptorType::RWTexture && !device.supportsStorageImageFormat(image.format())) [[unlikely]]
             throw InvalidArgumentException("image", "The device does not support the format {0} to be bound onto a writable image descriptor.", image.format());
 
-        const UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
-        const UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;
-        const auto imageLayers = image.layers();
-        const auto imageDimensions = image.dimensions();
+        UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
+        UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;
+        auto imageDimensions = image.dimensions();
 
+        // The view type follows the image layout the descriptor is declared with, so that it matches the shader's declaration (e.g., a single-layer image bound as an array of one layer, or
+        // the faces of a cube image bound as a 2D texture array). `IImage::validateBinding` ensures, that the image and the bound layers are compatible with the layout.
         VkImageViewCreateInfo imageViewDesc = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
             .image = image.handle(),
-            .viewType = Vk::getImageViewType(imageDimensions, imageLayers),
+            .viewType = getImageViewType(imageLayout),
             .format = Vk::getFormat(image.format()),
             .components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY },
             .subresourceRange = { 

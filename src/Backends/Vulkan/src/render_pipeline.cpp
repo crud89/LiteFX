@@ -13,6 +13,11 @@ public:
 	friend class VulkanRenderPipeline;
 
 private:
+	struct InputAttachmentBindings {
+		WeakPtr<const IFrameBufferView> view;
+		Array<UniquePtr<VulkanDescriptorSet>> descriptorSets;
+	};
+
 	SharedPtr<VulkanPipelineLayout> m_layout;
 	SharedPtr<VulkanShaderProgram> m_program;
 	SharedPtr<VulkanInputAssembler> m_inputAssembler;
@@ -21,7 +26,7 @@ private:
 	MultiSamplingLevel m_samples{ MultiSamplingLevel::x1 };
 	SharedPtr<const VulkanRenderPass> m_renderPass;
 	SharedPtr<IVulkanSampler> m_inputAttachmentSampler;
-	Dictionary<const IFrameBuffer*, Array<UniquePtr<VulkanDescriptorSet>>> m_inputAttachmentBindings;
+	Dictionary<const IFrameBuffer*, Dictionary<const IFrameBufferView*, InputAttachmentBindings>> m_inputAttachmentBindings;
 	Dictionary<const IFrameBuffer*, size_t> m_frameBufferResizeTokens, m_frameBufferReleaseTokens;
 	mutable std::mutex m_usageMutex;
 
@@ -321,7 +326,7 @@ public:
 		return pipeline;
 	}
 
-	void initializeInputAttachmentBindings(const VulkanFrameBuffer& frameBuffer)
+	void initializeInputAttachmentBindings(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
 	{
 		// Find out how many descriptor sets there are within the input attachments and which descriptors are bound.
 		Dictionary<UInt32, Array<UInt32>> descriptorsPerSet;
@@ -368,35 +373,44 @@ public:
 		}
 
 		// Allocate the input attachment bindings.
-		this->allocateInputAttachmentBindings(descriptorsPerSet | std::views::keys, frameBuffer);
+		this->allocateInputAttachmentBindings(descriptorsPerSet | std::views::keys, frameBuffer, view);
 	}
 
-	void allocateInputAttachmentBindings(const std::ranges::input_range auto& descriptorSets, const VulkanFrameBuffer& frameBuffer) requires 
+	void allocateInputAttachmentBindings(const std::ranges::input_range auto& descriptorSets, const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view) requires 
 		std::is_convertible_v<std::ranges::range_value_t<decltype(descriptorSets)>, UInt32>
 	{
-		// Allocate the bindings array.
+		// Get the bindings for the frame buffer and drop the ones of views that have been released in the meantime.
 		auto interfacePointer = static_cast<const IFrameBuffer*>(&frameBuffer);
-		auto& bindings = m_inputAttachmentBindings[interfacePointer];
+		auto& frameBufferBindings = m_inputAttachmentBindings[interfacePointer];
+		std::erase_if(frameBufferBindings, [](const auto& entry) { return entry.first != nullptr && entry.second.view.expired(); });
+
+		// (Re-)initialize the bindings for the view.
+		auto& bindings = frameBufferBindings[view.get()];
+		bindings.view = view;
+		bindings.descriptorSets.clear();
 
 		// Initialize the descriptor set bindings.
 		auto range = descriptorSets | std::views::transform([this](UInt32 set) { return std::move(m_layout->descriptorSet(set).allocate()); });
 
 #ifdef __cpp_lib_containers_ranges
-		bindings.append_range(std::move(range));
+		bindings.descriptorSets.append_range(std::move(range));
 #else
-        bindings.insert(std::end(bindings), std::begin(range), std::end(range));
+        bindings.descriptorSets.insert(std::end(bindings.descriptorSets), std::begin(range), std::end(range));
 #endif
 
-		// Listen to frame buffer events and update the bindings or remove the sets (on release).
-		m_frameBufferResizeTokens[interfacePointer] = frameBuffer.resized.add(std::bind(&VulkanRenderPipelineImpl::onFrameBufferResize, this, std::placeholders::_1, std::placeholders::_2));
-		m_frameBufferReleaseTokens[interfacePointer] = frameBuffer.released.add(std::bind(&VulkanRenderPipelineImpl::onFrameBufferRelease, this, std::placeholders::_1, std::placeholders::_2));
+		// Listen to frame buffer events and update the bindings or remove the sets (on release). Only do this once per frame buffer, as there may be multiple views.
+		if (!m_frameBufferResizeTokens.contains(interfacePointer))
+		{
+			m_frameBufferResizeTokens[interfacePointer] = frameBuffer.resized.add(std::bind(&VulkanRenderPipelineImpl::onFrameBufferResize, this, std::placeholders::_1, std::placeholders::_2));
+			m_frameBufferReleaseTokens[interfacePointer] = frameBuffer.released.add(std::bind(&VulkanRenderPipelineImpl::onFrameBufferRelease, this, std::placeholders::_1, std::placeholders::_2));
+		}
 	}
 
-	void updateInputAttachmentBindings(const VulkanFrameBuffer& frameBuffer)
+	void updateInputAttachmentBindings(const VulkanFrameBuffer& frameBuffer, const IFrameBufferView* view, const Array<UniquePtr<VulkanDescriptorSet>>& bindings)
 	{
-		// Get the interface pointer and obtain the descriptor sets for the input attachments.
-		auto interfacePointer = static_cast<const IFrameBuffer*>(&frameBuffer);
-		auto& bindings = m_inputAttachmentBindings.at(interfacePointer);
+		// Bind the layers covered by the view (or all layers, if the default view is used).
+		UInt32 firstLayer = view == nullptr ? 0u : view->firstLayer();
+		UInt32 layers = view == nullptr ? frameBuffer.layers() : view->layers();
 
 		// Iterate the dependencies and update the binding for each one.
 		std::ranges::for_each(m_renderPass->inputAttachments(), [&](auto& dependency) {
@@ -411,7 +425,7 @@ public:
 						LITEFX_WARNING(VULKAN_LOG, "The image multi sampling level {0} does not match the render pipeline multi sampling state {1}.", image.samples(), m_samples);
 
 					// Attach the image from the right frame buffer to the descriptor set.
-					binding->update(DescriptorBinding::inputAttachment(image).at(dependency.binding().Register));
+					binding->update(DescriptorBinding::inputAttachment(image, firstLayer, layers).at(dependency.binding().Register));
 					break;
 				}
 			}
@@ -441,18 +455,19 @@ public:
 		if (frameBuffer == nullptr)
 			throw RuntimeException("Cannot bind input attachments for inactive render pass.");
 
-		auto interfacePointer = static_cast<const IFrameBuffer*>(frameBuffer.get());
+		auto view = m_renderPass->activeFrameBufferView();
+		auto bindings = this->findInputAttachmentBindings(static_cast<const IFrameBuffer*>(frameBuffer.get()), view.get());
 
-		if (!m_inputAttachmentBindings.contains(interfacePointer))
+		if (bindings == nullptr)
 		{
 			// Allocate and update input attachment bindings.
-			this->initializeInputAttachmentBindings(*frameBuffer);
-			this->updateInputAttachmentBindings(*frameBuffer);
+			this->initializeInputAttachmentBindings(*frameBuffer, view);
+			bindings = this->findInputAttachmentBindings(static_cast<const IFrameBuffer*>(frameBuffer.get()), view.get());
+			this->updateInputAttachmentBindings(*frameBuffer, view.get(), *bindings);
 		}
 
 		// Bind the input attachment sets.
-		//commandBuffer.bind(m_inputAttachmentBindings.at(interfacePointer) | std::views::transform([](auto& set) { return set.get(); }));
-		auto descriptorSets = m_inputAttachmentBindings.at(interfacePointer) | std::views::transform([](auto& set) { return set.get(); }) | std::ranges::to<Array<const VulkanDescriptorSet*>>();
+		auto descriptorSets = *bindings | std::views::transform([](auto& set) { return set.get(); }) | std::ranges::to<Array<const VulkanDescriptorSet*>>();
 		commandBuffer.bind(descriptorSets, parent);
 	}
 
@@ -461,7 +476,39 @@ public:
 		// Update the descriptors in the descriptor sets.
 		// NOTE: No slicing here, as the event is always triggered by the frame buffer instance.
 		auto frameBuffer = static_cast<const VulkanFrameBuffer*>(sender);
-		this->updateInputAttachmentBindings(*frameBuffer);
+		auto match = m_inputAttachmentBindings.find(static_cast<const IFrameBuffer*>(sender));
+
+		if (match == m_inputAttachmentBindings.end())
+			return;
+
+		// Drop the bindings of released views and update the remaining ones. The frame buffer re-creates the views of all layer ranges on resize.
+		auto& frameBufferBindings = match->second;
+		std::erase_if(frameBufferBindings, [](const auto& entry) { return entry.first != nullptr && entry.second.view.expired(); });
+
+		for (auto& bindings : frameBufferBindings | std::views::values)
+		{
+			auto view = bindings.view.lock(); // Keep the view alive while updating. Is `nullptr` for the default view.
+			this->updateInputAttachmentBindings(*frameBuffer, view.get(), bindings.descriptorSets);
+		}
+	}
+
+	Array<UniquePtr<VulkanDescriptorSet>>* findInputAttachmentBindings(const IFrameBuffer* frameBuffer, const IFrameBufferView* view)
+	{
+		auto frameBufferBindings = m_inputAttachmentBindings.find(frameBuffer);
+
+		if (frameBufferBindings == m_inputAttachmentBindings.end())
+			return nullptr;
+
+		auto bindings = frameBufferBindings->second.find(view);
+
+		if (bindings == frameBufferBindings->second.end())
+			return nullptr;
+
+		// If a view has been released and a new view has been allocated at the same address, the bindings are stale and need to be re-created.
+		if (view != nullptr && bindings->second.view.expired())
+			return nullptr;
+
+		return &bindings->second.descriptorSets;
 	}
 
 	void onFrameBufferRelease(const void* sender, const IFrameBuffer::ReleasedEventArgs& /*args*/)

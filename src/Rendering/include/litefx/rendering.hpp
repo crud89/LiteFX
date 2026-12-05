@@ -1130,11 +1130,11 @@ namespace LiteFX::Rendering {
         /// @copydoc IRenderPass::commandBuffer(UInt32)
         virtual SharedPtr<const command_buffer_type> commandBuffer(UInt32 index) const = 0;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        virtual void begin(const frame_buffer_type& frameBuffer) const = 0;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        virtual void begin(const frame_buffer_type& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const = 0;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        virtual void begin(const frame_buffer_type& frameBuffer, const command_buffer_type& commandBuffer) const = 0;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        virtual void begin(const frame_buffer_type& frameBuffer, const command_buffer_type& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const = 0;
 
     private:
         inline SharedPtr<const IFrameBuffer> getActiveFrameBuffer() const noexcept override {
@@ -1153,12 +1153,12 @@ namespace LiteFX::Rendering {
             return this->commandBuffers();
         }
 
-        inline void beginRenderPass(const IFrameBuffer& frameBuffer) const override {
-            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer));
+        inline void beginRenderPass(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const override {
+            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), view);
         }
 
-        inline void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const override {
-            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), dynamic_cast<const command_buffer_type&>(commandBuffer));
+        inline void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const override {
+            this->begin(dynamic_cast<const frame_buffer_type&>(frameBuffer), dynamic_cast<const command_buffer_type&>(commandBuffer), view);
         }
     };
 
@@ -1536,33 +1536,33 @@ namespace LiteFX::Rendering {
         /// @copydoc IGraphicsDevice::makeBarrier(PipelineStage, PipelineStage)
         [[nodiscard]] virtual UniquePtr<barrier_type> makeBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const = 0;
 
-        /// @copydoc IGraphicsDevice::makeFrameBuffer(const Size2d&)
-        [[nodiscard]] inline SharedPtr<frame_buffer_type> makeFrameBuffer(const Size2d& renderArea) const {
-            return this->makeFrameBuffer("", renderArea);
+        /// @copydoc IGraphicsDevice::makeFrameBuffer(const Size2d&, UInt32)
+        [[nodiscard]] inline SharedPtr<frame_buffer_type> makeFrameBuffer(const Size2d& renderArea, UInt32 layers = 1u) const {
+            return this->makeFrameBuffer("", renderArea, layers);
         }
 
-        /// @copydoc IGraphicsDevice::makeFrameBuffer(const Size2d&)
+        /// @copydoc IGraphicsDevice::makeFrameBuffer(const Size2d&, UInt32)
         ///
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
-        [[nodiscard]] inline SharedPtr<frame_buffer_type> makeFrameBuffer(const Size2d& renderArea, frame_buffer_type::allocation_callback_type allocationCallback) const {
-            return this->makeFrameBuffer("", renderArea, std::move(allocationCallback));
+        [[nodiscard]] inline SharedPtr<frame_buffer_type> makeFrameBuffer(const Size2d& renderArea, frame_buffer_type::allocation_callback_type allocationCallback, UInt32 layers = 1u) const {
+            return this->makeFrameBuffer("", renderArea, std::move(allocationCallback), layers);
         }
 
-        /// @copydoc IGraphicsDevice::makeFrameBuffer(StringView, const Size2d&)
-        [[nodiscard]] virtual SharedPtr<frame_buffer_type> makeFrameBuffer(StringView name, const Size2d& renderArea) const = 0;
+        /// @copydoc IGraphicsDevice::makeFrameBuffer(StringView, const Size2d&, UInt32)
+        [[nodiscard]] virtual SharedPtr<frame_buffer_type> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const = 0;
 
-        /// @copydoc IGraphicsDevice::makeFrameBuffer(StringView, const Size2d&)
+        /// @copydoc IGraphicsDevice::makeFrameBuffer(StringView, const Size2d&, UInt32)
         ///
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
-        [[nodiscard]] virtual SharedPtr<frame_buffer_type> makeFrameBuffer(StringView name, const Size2d& renderArea, frame_buffer_type::allocation_callback_type allocationCallback) const = 0;
+        [[nodiscard]] virtual SharedPtr<frame_buffer_type> makeFrameBuffer(StringView name, const Size2d& renderArea, frame_buffer_type::allocation_callback_type allocationCallback, UInt32 layers = 1u) const = 0;
 
     private:
         inline UniquePtr<IBarrier> getNewBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const override {
             return this->makeBarrier(syncBefore, syncAfter);
         }
 
-        inline SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea) const override {
-            return this->makeFrameBuffer(name, renderArea);
+        inline SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers) const override {
+            return this->makeFrameBuffer(name, renderArea, layers);
         }
 
         inline const ICommandQueue& getDefaultQueue(QueueType type) const override {

@@ -566,6 +566,35 @@ namespace LiteFX::Rendering {
         AccelerationStructure = 0x00000008
     };
 
+    /// @brief Describes how a texture descriptor is accessed by the shader.
+    /// 
+    /// @see @ref IDescriptorLayout
+    enum class DescriptorImageLayout {
+        /// @brief The descriptor does not bind a texture. Invalid for image descriptors (@ref DescriptorType::Texture, @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment).
+        None = 0x00,
+
+        /// @brief The image is accessed as a 1D texture.
+        Texture1D = 0x01,
+
+        /// @brief The image is accessed as an array of 1D textures.
+        Texture1DArray = 0x11,
+        
+        /// @brief The image is accessed as a 2D texture.
+        Texture2D = 0x02,
+
+        /// @brief The image is accessed as an array of 2D textures.
+        Texture2DArray = 0x12,
+
+        /// @brief The image is accessed as a 3D texture.
+        Texture3D = 0x03,
+
+        /// @brief The image is accessed as a cube map.
+        TextureCube = 0x04,
+
+        /// @brief The image is accessed as an array of cube maps.
+        TextureCubeArray = 0x14
+    };
+
     /// @brief The target heap type for a descriptor.
     enum class DescriptorHeapType {
         /// @brief Indicates an invalid heap.
@@ -3883,6 +3912,8 @@ namespace LiteFX::Rendering {
     ///
     /// @see @ref DescriptorSetLayout
     class LITEFX_RENDERING_API IDescriptorLayout : public IBufferLayout {
+        friend class IDescriptorRange;
+
     protected:
         IDescriptorLayout() noexcept = default;
         IDescriptorLayout(IDescriptorLayout&&) noexcept = default;
@@ -3893,11 +3924,70 @@ namespace LiteFX::Rendering {
     public:
         ~IDescriptorLayout() noexcept override = default;
 
+    protected:
+        /// @brief Returns the buffer type that binds to a descriptor of @p descriptorType.
+        /// 
+        /// @param descriptorType The type of the descriptor to bind.
+        /// @return The type of the buffer that binds to the descriptor.
+        static constexpr BufferType getBufferType(DescriptorType descriptorType) noexcept {
+            switch (descriptorType)
+            {
+            case DescriptorType::ConstantBuffer:
+                return BufferType::Uniform;
+            case DescriptorType::RWStructuredBuffer:
+            case DescriptorType::StructuredBuffer:
+            case DescriptorType::RWByteAddressBuffer:
+            case DescriptorType::ByteAddressBuffer:
+                return BufferType::Storage;
+            case DescriptorType::RWBuffer:
+            case DescriptorType::Buffer:
+                return BufferType::Texel;
+            case DescriptorType::AccelerationStructure:
+                return BufferType::AccelerationStructure;
+            default:
+                return BufferType::Other;
+            }
+        }
+
+        /// @brief Validates the image layout provided for a descriptor type.
+        /// 
+        /// @param descriptorType The type of the descriptor to bind.
+        /// @param imageLayout The image layout provided for the descriptor.
+        /// @throws InvalidArgumentException Thrown if the image layout is not compatible with the descriptor type.
+        static constexpr void validateImageLayout(DescriptorType descriptorType, DescriptorImageLayout imageLayout) {
+            switch (descriptorType)
+            {
+            case DescriptorType::RWTexture:
+                if (imageLayout == DescriptorImageLayout::TextureCube || imageLayout == DescriptorImageLayout::TextureCubeArray) [[unlikely]]
+                    throw InvalidArgumentException("imageLayout", "A descriptor that binds a writable image must not use `DescriptorImageLayout::TextureCube` or `DescriptorImageLayout::TextureCubeArray`.");
+
+                break;
+            case DescriptorType::InputAttachment:
+                if (imageLayout != DescriptorImageLayout::Texture2D && imageLayout != DescriptorImageLayout::Texture2DArray) [[unlikely]]
+                    throw InvalidArgumentException("imageLayout", "A descriptor that binds an input attachment must use `DescriptorImageLayout::Texture2D` or `DescriptorImageLayout::Texture2DArray`.");
+
+                break;
+            case DescriptorType::Texture:
+                break;
+            default:
+                // Image layout is ignored for non-image descriptors.
+                return;
+            }
+
+            if (imageLayout == DescriptorImageLayout::None) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "A descriptor that binds an image must not use `DescriptorImageLayout::None`.");
+        }
+
     public:
         /// @brief Returns the type of the descriptor.
         ///
         /// @return The type of the descriptor.
         virtual DescriptorType descriptorType() const noexcept = 0;
+
+        /// @brief Returns the descriptor's image layout.
+        /// 
+        /// @return The descriptor's image layout.
+        virtual DescriptorImageLayout imageLayout() const noexcept = 0;
 
         /// @brief Returns the number of descriptors in the descriptor array.
         ///
@@ -4415,40 +4505,98 @@ namespace LiteFX::Rendering {
 
             if (type == DescriptorType::RWTexture && !LITEFX_FLAG_IS_SET(this->usage(), ResourceUsage::AllowWrite)) [[unlikely]]
                 throw InvalidArgumentException("image", "The image is not writable and cannot be bound to a read/write descriptor.");
-
-            if (this->dimensions() == ImageDimensions::CUBE && this->layers() > 6) [[unlikely]] // NOLINT(cppcoreguidelines-avoid-magic-numbers)
-                throw InvalidArgumentException("image", "Cube map arrays are currently not supported.");
         }
 
         /// @copydoc IBindable::validateBinding
         /// 
+        /// @param imageLayout The image layout the descriptor is declared with.
         /// @param firstLevel The first mip map level to bind.
         /// @param levels The number of mip map levels to bind.
         /// @param firstLayer The first layer to bind.
         /// @param layers The number of layers to bind.
-        inline void validateBinding(DescriptorType type, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const {
+        inline void validateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const {
             // Validate descriptor type compatibility first.
             this->validateBinding(type);
 
             // Check if the levels and layers are valid.
             UInt32 imageLevels = this->levels();
             UInt32 imageLayers = this->layers();
+            UInt32 numLayers = layers == 0 ? imageLayers - firstLayer : layers;
+
+            if (firstLevel >= imageLevels) [[unlikely]]
+                throw ArgumentOutOfRangeException("firstLevel", "The first level {0} exceeds the image's {1} levels.", firstLevel, imageLevels);
+
+            if (firstLayer >= imageLayers) [[unlikely]]
+                throw ArgumentOutOfRangeException("firstLayer", "The first layer {0} exceeds the image's {1} layers.", firstLayer, imageLayers);
+
             UInt32 numLevels = levels == 0 ? imageLevels - firstLevel : levels;
 
             if (firstLevel + numLevels > imageLevels) [[unlikely]]
                 throw ArgumentOutOfRangeException("levels", "The requested levels {0}-{1} exceed the image's {2} levels.", firstLevel, firstLevel + numLevels, imageLevels);
 
-            if (this->dimensions() == ImageDimensions::DIM_3)
-            {
+            if (this->dimensions() == ImageDimensions::DIM_3) {
                 // 3D views always cover the full depth, as Vulkan cannot select depth slices.
                 if (firstLayer != 0 || layers > 1) [[unlikely]]
                     throw InvalidArgumentException("layers", "3D image descriptors cannot select depth slices.");
             }
-            else if (firstLayer + (layers == 0 ? imageLayers - firstLayer : layers) > imageLayers) [[unlikely]]
+            else if (firstLayer + numLayers > imageLayers) [[unlikely]]
                 throw ArgumentOutOfRangeException("layers", "The requested layers exceed the image's {0} layers.", imageLayers);
 
             if (this->samples() != MultiSamplingLevel::x1 && (firstLevel != 0 || numLevels > 1)) [[unlikely]]
                 throw InvalidArgumentException("image", "Multi-sampled images don't support mip map levels.");
+
+            constexpr UInt32 CUBE_FACES = 6u;
+
+            switch (imageLayout)
+            {
+            case DescriptorImageLayout::Texture1D:
+            case DescriptorImageLayout::Texture2D:
+                if (firstLayer != 0 || numLayers != 1) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A descriptor with image layout {0} can only bind the first layer of an image, but layers {1}-{2} were requested. Use an array layout instead.", std::to_underlying(imageLayout), firstLayer, firstLayer + numLayers - 1);
+
+                break;
+            case DescriptorImageLayout::TextureCube:
+                if (firstLayer != 0 || numLayers != CUBE_FACES) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A cube map descriptor must bind the first 6 layers of an image, but layers {0}-{1} were requested. Use a cube map array layout instead.", firstLayer, firstLayer + numLayers - 1);
+
+                break;
+            case DescriptorImageLayout::TextureCubeArray:
+                if (numLayers % CUBE_FACES != 0) [[unlikely]]
+                    throw InvalidArgumentException("layers", "A cube map array descriptor must bind a multiple of 6 layers, but {0} layers were requested.", numLayers);
+
+                break;
+            default:
+                // Array layouts can bind any range of layers and 3D images are validated above.
+                break;
+            }
+
+            // Validate the image dimensions.
+            auto dimensions = this->dimensions();
+
+            const bool dimensionsMatch = [&]() {
+                switch (imageLayout)
+                {
+                case DescriptorImageLayout::Texture1D:
+                case DescriptorImageLayout::Texture1DArray:
+                    return dimensions == ImageDimensions::DIM_1;
+                case DescriptorImageLayout::Texture2D:
+                case DescriptorImageLayout::Texture2DArray:
+                    return dimensions == ImageDimensions::DIM_2 || dimensions == ImageDimensions::CUBE;
+                case DescriptorImageLayout::Texture3D:
+                    return dimensions == ImageDimensions::DIM_3;
+                case DescriptorImageLayout::TextureCube:
+                case DescriptorImageLayout::TextureCubeArray:
+                    return dimensions == ImageDimensions::CUBE;
+                default:
+                    return false;
+                }
+            }();
+
+            if (imageLayout == DescriptorImageLayout::None) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "Images cannot be bound to a descriptor that does not declare an image layout.");
+
+            if (!dimensionsMatch) [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "An image with dimensions {0} cannot be bound to a descriptor with image layout {1}.", std::to_underlying(dimensions), std::to_underlying(imageLayout));
         }
         
     public:
@@ -5435,10 +5583,16 @@ namespace LiteFX::Rendering {
 
         /// @brief Creates a descriptor binding for an input attachment.
         /// 
+        /// If the image has multiple layers, the input attachment is bound as an array view over the bound layers, even if only a single layer is bound. Shaders should declare input attachments 
+        /// of layered images as arrays and address the layers relative to @p firstLayer (i.e., read index 0 if a single layer is bound). Cube images are bound as 2D array views, so that a 
+        /// sub-range of their faces can be bound.
+        /// 
         /// @param image The image that stores the input attachment to bind.
+        /// @param firstLayer The index of the first layer to bind.
+        /// @param layers The number of layers to bind. The default value of 0 binds all remaining layers, starting from @p firstLayer.
         /// @return The descriptor binding. 
-        [[nodiscard]] static constexpr DescriptorBinding inputAttachment(const IImage& image) noexcept {
-            return { .resource = std::cref(image) };
+        [[nodiscard]] static constexpr DescriptorBinding inputAttachment(const IImage& image, UInt32 firstLayer = 0, UInt32 layers = 0) noexcept {
+            return { .resource = std::cref(image), .firstElement = firstLayer, .elements = layers };
         }
 
         /// @brief Creates a descriptor binding for a sampler state.
@@ -5902,48 +6056,77 @@ namespace LiteFX::Rendering {
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param binding The binding to update.
-        inline void update(DescriptorType type, const DescriptorBinding& binding) const {
-            this->updateBinding(type, 0u, binding);
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, const DescriptorBinding& binding, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+            this->updateBinding(type, imageLayout, 0u, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Span<const DescriptorBinding> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Span<const DescriptorBinding> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, std::initializer_list<DescriptorBinding> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, std::initializer_list<DescriptorBinding> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Enumerable<const DescriptorBinding&> bindings) const { // NOLINT(performance-unnecessary-value-param)
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Enumerable<const DescriptorBinding&> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const { // NOLINT(performance-unnecessary-value-param)
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Generator<const DescriptorBinding&> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Generator<const DescriptorBinding&> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
     private:
-        virtual void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const = 0;
+        virtual void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const = 0;
     };
 
     /// @brief Describes a record within a shader binding table.
@@ -7756,6 +7939,41 @@ namespace LiteFX::Rendering {
         virtual SharedPtr<IBuffer> getShaderBindingTable(ShaderBindingTableOffsets& offsets, ShaderBindingGroup groups) const = 0;
     };
 
+    /// @brief A view over a @ref IFrameBuffer.
+    /// 
+    /// A frame buffer view can be passed to @ref IRenderPass::begin in order to render into a sub-range of image layers from the frame buffer. Internally, a default frame buffer view that spans all layers
+    /// is created by the frame buffer implicitly, which is used when no frame buffer view is provided when beginning a render pass.
+    /// 
+    /// Note that frame buffer views are not managed by the frame buffer (except the default one). Releasing them immediately releases the underlying resources. If you release a frame buffer view, make sure
+    /// to wait for the last frame to finish first.
+    ///
+    /// @see IFrameBuffer
+    class LITEFX_RENDERING_API IFrameBufferView : public SharedObject {
+    protected:
+        IFrameBufferView() noexcept = default;
+        IFrameBufferView(IFrameBufferView&&) noexcept = default;
+        IFrameBufferView(const IFrameBufferView&) = delete;
+        IFrameBufferView& operator=(IFrameBufferView&&) noexcept = default;
+        IFrameBufferView& operator=(const IFrameBufferView&) = delete;
+
+    public:
+        /// @brief Releases the frame buffer view.
+        ~IFrameBufferView() noexcept override = default;
+
+    public:
+        /// @brief Returns the first layer covered by the frame buffer view.
+        /// 
+        /// @return The first layer covered by the frame buffer view.
+        virtual UInt32 firstLayer() const noexcept = 0;
+
+        /// @brief Returns the number of layers covered by the frame buffer view.
+        /// 
+        /// @return The number of layers covered by the frame buffer view.
+        virtual UInt32 layers() const noexcept = 0;
+
+        //virtual UInt32 mipLevel() const noexcept = 0;
+    };
+
     /// @brief The interface for a frame buffer.
     ///
     /// A frame buffer is a set of images of equal size, that are used by render targets and/or input attachments in a @ref IRenderPass. When creating a new frame buffer, it is empty by default and needs
@@ -7764,6 +7982,10 @@ namespace LiteFX::Rendering {
     /// the image. Before this resolution process can be successful, the render targets must first be mapped to the images in the frame buffer by calling @ref IFrameBuffer::mapRenderTarget. Calling this
     /// method multiple times will overwrite the mapping. It is also possible to remove a render target mapping by calling @ref IFrameBuffer::unmapRenderTarget. This will result in future attempts to resolve
     /// this render target using the frame buffer instance to fail.
+    /// 
+    /// A frame buffer can store images with multiple layers. This enables scenarios where a render pass wants to render into multiple layers (e.g. cube mapping) or where a render pass is invoked on varying
+    /// layers (e.g. per shadow cascade). By default the render pass renders into all layers of a frame buffer. If a client only wants to render into a sub-range of the layers in a frame buffer, it can do 
+    /// so by creating a @ref IFrameBufferView and passing it to @ref IRenderPass::begin.
     ///
     /// The images in the frame buffer can be resized by calling @ref IFrameBuffer::resize. As this involves re-creating the images, it is important to properly synchronize resizing with rendering, i.e.,
     /// resizing while a frame is still being rendered is not allowed. Calling @ref IFrameBuffer::resize invokes two events, @ref IFrameBuffer::resizing before the actual resize occurs and @ref
@@ -7785,13 +8007,14 @@ namespace LiteFX::Rendering {
         ///
         /// @par Example
         /// @code
-        /// auto callback = [this](Optional<UInt64> renderTargetId, Size2d size, ResourceUsage usage, Format format, MultiSamplingLevel samples, const String& name) { return
-        /// m_device->factory().createTexture(name, format, size, ImageDimensions::DIM_2, 1u, 1u, samples, usage); // Emulates the default behavior. };
+        /// auto callback = [this](Optional<UInt64> renderTargetId, Size2d size, ResourceUsage usage, Format format, MultiSamplingLevel samples, ImageDimensions dimensions, UInt32 layers, const String& name) { 
+        ///     return m_device->factory().createTexture(name, format, size, dimensions, 1u, layers, samples, usage); // Emulates the default behavior. 
+        /// };
         /// @endcode
         ///
         /// @ref resize
         template <typename TImage>
-        using allocation_callback_type = std::function<SharedPtr<const TImage>(Optional<UInt64>, Size2d, ResourceUsage, Format, MultiSamplingLevel, const String&)>;
+        using allocation_callback_type = std::function<SharedPtr<const TImage>(Optional<UInt64>, Size2d, ResourceUsage, Format, MultiSamplingLevel, ImageDimensions, UInt32, const String&)>;
 
     public:
         /// @brief Event arguments that are published to subscribers when a frame buffer gets resized.
@@ -7894,6 +8117,11 @@ namespace LiteFX::Rendering {
         /// @see @ref size
         /// @see @ref resize
         virtual size_t getHeight() const noexcept = 0;
+
+        /// @brief Returns the number of layers in the frame buffer.
+        /// 
+        /// @return The number of layers each frame buffer image has.
+        virtual UInt32 layers() const noexcept = 0;
 
         /// @brief Maps a render target to a frame buffer image.
         ///
@@ -8015,9 +8243,10 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(format, samples, usage);
+        inline auto addImage(this TSelf&& self, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(format, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8026,8 +8255,9 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        inline void addImage(Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) {
-            this->addImage("", format, samples, usage);
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        inline void addImage(Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) {
+            this->addImage("", format, samples, usage, dimensions);
         }
 
         /// @brief Adds an image to the frame buffer.
@@ -8036,9 +8266,10 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, StringView name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(name, format, samples, usage);
+        inline auto addImage(this TSelf&& self, StringView name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(name, format, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8048,17 +8279,19 @@ namespace LiteFX::Rendering {
         /// @param format The format of the image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         /// @throws InvalidArgumentException Thrown, if another image with the same name as provided in @p name has already been added to the frame buffer.
-        virtual void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) = 0;
+        virtual void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) = 0;
 
         /// @brief Adds an image for a render target to the frame buffer.
         ///
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(renderTarget, samples, usage);
+        inline auto addImage(this TSelf&& self, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(renderTarget, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8067,8 +8300,9 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        inline void addImage(const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) {
-            this->addImage(renderTarget.name(), renderTarget, samples, usage);
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        inline void addImage(const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) {
+            this->addImage(renderTarget.name(), renderTarget, samples, usage, dimensions);
         }
 
         /// @brief Adds an image for a render target to the frame buffer.
@@ -8077,9 +8311,10 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImage(this TSelf&& self, StringView name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            self.addImage(name, renderTarget, samples, usage);
+        inline auto addImage(this TSelf&& self, StringView name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            self.addImage(name, renderTarget, samples, usage, dimensions);
             return std::forward<TSelf>(self);
         }
 
@@ -8089,7 +8324,8 @@ namespace LiteFX::Rendering {
         /// @param renderTarget The render target for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
-        virtual void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) = 0;
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
+        virtual void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) = 0;
 
         /// @brief Adds multiple images for a set of render targets to the frame buffer.
         ///
@@ -8098,11 +8334,20 @@ namespace LiteFX::Rendering {
         /// @param renderTargets The render targets for which to add an image.
         /// @param samples The number of samples of the image.
         /// @param usage The desired resource usage flags for the image.
+        /// @param dimensions The dimensions of the image. Must be @ref ImageDimensions::DIM_2 or @ref ImageDimensions::CUBE. For cube images, the frame buffer size must be square and the layer count must be a multiple of 6.
         template <typename TSelf>
-        inline auto addImages(this TSelf&& self, Span<const RenderTarget> renderTargets, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) -> TSelf&& {
-            std::ranges::for_each(renderTargets, [&](auto& renderTarget) { self.addImage(renderTarget.name(), renderTarget, samples, usage); });
+        inline auto addImages(this TSelf&& self, Span<const RenderTarget> renderTargets, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) -> TSelf&& {
+            std::ranges::for_each(renderTargets, [&](auto& renderTarget) { self.addImage(renderTarget.name(), renderTarget, samples, usage, dimensions); });
             return std::forward<TSelf>(self);
         }
+
+        /// @brief Creates a frame buffer view over a range of image layers in the frame buffer.
+        /// 
+        /// @param firstLayer The first layer in the range.
+        /// @param layers The number of layers in the range. The default value of 0 covers all remaining layers (starting from @p firstLayer).
+        /// @return The frame buffer view handle.
+        /// @throws ArgumentOutOfRangeException Thrown if the sum of @p firstLayer and @p layers exceeds the frame buffer's layer count.
+        virtual SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) = 0;
 
         /// @brief Causes the frame buffer to be invalidated and recreated with a new size.
         ///
@@ -8180,6 +8425,16 @@ namespace LiteFX::Rendering {
             return this->getActiveFrameBuffer();
         }
 
+        /// @brief Returns the frame buffer view the render pass has been started with.
+        ///
+        /// The view is the one passed to @ref begin. If no view has been passed to @ref begin (i.e., the render pass renders into all layers of the frame buffer), or if the render pass has not been
+        /// started, the method returns `nullptr`.
+        ///
+        /// @return A pointer to the currently active frame buffer view, or `nullptr`, if the render pass renders into all layers of the active frame buffer or has not been started.
+        /// @see @ref begin
+        /// @see @ref activeFrameBuffer
+        virtual SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept = 0;
+
         /// @brief Returns the command queue, the render pass is executing on or `nullptr`, if the queue has already been released.
         ///
         /// @return A pointer to the command queue, the render pass is executing on.
@@ -8253,8 +8508,9 @@ namespace LiteFX::Rendering {
         /// @brief Begins the render pass.
         ///
         /// @param frameBuffer The frame buffer to obtain input attachments and render targets from.
-        inline void begin(const IFrameBuffer& frameBuffer) const {
-            this->beginRenderPass(frameBuffer);
+        /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
+        inline void begin(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
+            this->beginRenderPass(frameBuffer, std::move(view));
         };
 
         /// @brief Begins the render pass by recording into the external primary command buffer provided by @p commandBuffer.
@@ -8267,9 +8523,10 @@ namespace LiteFX::Rendering {
         ///
         /// @param frameBuffer The frame buffer to obtain input attachments and render targets from.
         /// @param commandBuffer The primary command buffer to record the render pass into.
+        /// @param view The frame buffer view from which to obtain the render target bindings. The default value `nullptr` binds all layers from the frame buffer.
         /// @throws InvalidArgumentException Thrown, if @p commandBuffer is not a recording primary command buffer of the render pass queue.
-        inline void begin(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const {
-            this->beginRenderPass(frameBuffer, commandBuffer);
+        inline void begin(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const {
+            this->beginRenderPass(frameBuffer, commandBuffer, std::move(view));
         }
 
         /// @brief Ends the render pass.
@@ -8287,8 +8544,8 @@ namespace LiteFX::Rendering {
 
     private:
         virtual SharedPtr<const IFrameBuffer> getActiveFrameBuffer() const noexcept = 0;
-        virtual void beginRenderPass(const IFrameBuffer& frameBuffer) const = 0;
-        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer) const = 0;
+        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const = 0;
+        virtual void beginRenderPass(const IFrameBuffer& frameBuffer, const ICommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const = 0;
         virtual const ICommandQueue& getCommandQueue() const noexcept = 0;
         virtual SharedPtr<const ICommandBuffer> getCommandBuffer(UInt32 index) const noexcept = 0;
         virtual Enumerable<SharedPtr<const ICommandBuffer>> getCommandBuffers() const = 0;
@@ -9805,18 +10062,20 @@ namespace LiteFX::Rendering {
         /// @brief Creates a new frame buffer instance.
         ///
         /// @param renderArea The initial render area of the frame buffer.
+        /// @param layers The number of layers in the frame buffer.
         /// @return The instance of the frame buffer.
-        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(const Size2d& renderArea) const {
-            return this->makeFrameBuffer("", renderArea);
+        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(const Size2d& renderArea, UInt32 layers = 1u) const {
+            return this->makeFrameBuffer("", renderArea, layers);
         }
 
         /// @brief Creates a new frame buffer instance.
         ///
         /// @param name The name of the frame buffer.
         /// @param renderArea The initial render area of the frame buffer.
+        /// @param layers The number of layers in the frame buffer.
         /// @return The instance of the frame buffer.
-        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea) const {
-            return this->getNewFrameBuffer(name, renderArea);
+        [[nodiscard]] inline SharedPtr<IFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const {
+            return this->getNewFrameBuffer(name, renderArea, layers);
         }
 
         /// @brief Queries the device for the maximum supported number of multi-sampling levels.
@@ -9939,7 +10198,7 @@ namespace LiteFX::Rendering {
 
     private:
         virtual UniquePtr<IBarrier> getNewBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const = 0;
-        virtual SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea) const = 0;
+        virtual SharedPtr<IFrameBuffer> getNewFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers) const = 0;
         virtual const ICommandQueue& getDefaultQueue(QueueType type) const = 0;
         virtual SharedPtr<const ICommandQueue> getNewQueue(QueueType type, QueuePriority priority) = 0;
     };

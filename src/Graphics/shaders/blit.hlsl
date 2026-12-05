@@ -5,10 +5,10 @@ struct BlitParameters
 	float Padding;
 };
 
-ConstantBuffer<BlitParameters> input	: register(b0, space0);
-Texture2D<float4>		parent			: register(t1, space0);
-RWTexture2D<float4>		result			: register(u2, space0);
-SamplerState			linearFilter	: register(s3, space0);
+ConstantBuffer<BlitParameters> input    : register(b0, space0);
+Texture2DArray<float4>   parent         : register(t1, space0);
+RWTexture2DArray<float4> result         : register(u2, space0);
+SamplerState             linearFilter   : register(s3, space0);
 
 float3 applySRGB(float3 x)
 {
@@ -33,6 +33,6 @@ float4 packColor(float4 color)
 void main(uint3 threadId : SV_DispatchThreadID)
 {
 	float2 texcoords = input.TexelSize * (threadId.xy + 0.5);
-	float4 color = parent.SampleLevel(linearFilter, texcoords, 0);
-	result[threadId.xy] = packColor(color);
+	float4 color = parent.SampleLevel(linearFilter, float3(texcoords, 0), 0);
+	result[uint3(threadId.xy, 0)] = packColor(color);
 }

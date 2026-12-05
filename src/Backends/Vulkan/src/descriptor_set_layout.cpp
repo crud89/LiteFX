@@ -276,9 +276,9 @@ void VulkanDescriptorSetLayoutBuilder::build()
     instance->m_impl->initialize();
 }
 
-VulkanDescriptorLayout VulkanDescriptorSetLayoutBuilder::makeDescriptor(DescriptorType type, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded)
+VulkanDescriptorLayout VulkanDescriptorSetLayoutBuilder::makeDescriptor(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded)
 {
-    return { type, binding, descriptorSize, descriptors, unbounded };
+    return { type, binding, descriptorSize, imageLayout, descriptors, unbounded };
 }
 
 VulkanDescriptorLayout VulkanDescriptorSetLayoutBuilder::makeDescriptor(UInt32 binding, FilterMode magFilter, FilterMode minFilter, BorderMode borderU, BorderMode borderV, BorderMode borderW, MipMapMode mipMapMode, Float mipMapBias, Float minLod, Float maxLod, Float anisotropy)

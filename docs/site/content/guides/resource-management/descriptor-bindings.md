@@ -21,7 +21,7 @@ of descriptor:
 | `DescriptorBinding::texelBuffer(buffer, texelFormat, firstElement, elements, elementsPerDescriptor)` | A (writable) texel buffer |
 | `DescriptorBinding::texture(image, firstLevel, levels, firstLayer, layers)` | A texture, optionally a range of its levels and layers |
 | `DescriptorBinding::writableTexture(image, level, firstLayer, layers)` | A single level of a writable texture |
-| `DescriptorBinding::inputAttachment(image)` | An input attachment |
+| `DescriptorBinding::inputAttachment(image, firstLayer, layers)` | An input attachment, optionally a range of its layers |
 | `DescriptorBinding::sampler(sampler)` | A sampler |
 | `DescriptorBinding::accelerationStructure(accelerationStructure)` | A ray tracing acceleration structure |
 
@@ -44,8 +44,9 @@ later.
 
 *Descriptor ranges*, which hold descriptors directly on the global descriptor heap (see the [dynamic descriptors
 sample](../../tutorials/samples-advanced/dynamic-descriptors.md)), are updated with the same bindings. A range has no layout that defines
-descriptor types, so the type is passed along with the bindings. The binding point selects the descriptor within the range: `at(index)`
-starts binding at descriptor `index`, and without it, a binding in a list starts at its position in that list:
+descriptor types, so the type is passed along with the bindings, and for images also the [image layout](#image-layouts) the shader
+accesses them with. The binding point selects the descriptor within the range: `at(index)` starts binding at descriptor `index`, and without
+it, a binding in a list starts at its position in that list:
 
 ```cpp
 // Bind the instances, starting at the first descriptor of the range.
@@ -53,7 +54,13 @@ descriptorRange->update(DescriptorType::StructuredBuffer, DescriptorBinding::str
 
 // Bind another buffer to the descriptor at index 16 of the range.
 descriptorRange->update(DescriptorType::StructuredBuffer, DescriptorBinding::structuredBuffer(*otherBuffer).at(16));
+
+// Bind a texture to the descriptor at index 32 of the range, for a shader that accesses it as `Texture2D`.
+descriptorRange->update(DescriptorType::Texture, DescriptorBinding::texture(*texture).at(32), DescriptorImageLayout::Texture2D);
 ```
+
+The image layout is required for image descriptors (`Texture`, `RWTexture` and `InputAttachment`), and ignored for all others. Updating an
+image descriptor without it throws.
 
 ## Buffers
 
@@ -131,10 +138,46 @@ Images can be bound to `Texture`, `RWTexture` and `InputAttachment` descriptors,
 
 - **Writable images** (`RWTexture`) must be created with `ResourceUsage::AllowWrite`, and their format must support storage reads and writes
   on the device. You can check that with `IGraphicsDevice::supportsStorageImageFormat`.
-- **The mip levels and layers you bind** have to lie within the image.
+- **The mip levels and layers you bind** have to lie within the image, and match the descriptor's [image layout](#image-layouts).
 - **3D images** are always bound with their full depth: Vulkan cannot select individual depth slices.
 - **Multisampled images** have no mip levels, so only their first level can be bound.
-- **Cube map arrays** are currently not supported.
+
+### Image layouts
+
+An image can be accessed in different ways: a cube map, for example, can be sampled as a `TextureCube`, or its faces as a `Texture2DArray`.
+How the shader declares the descriptor is its *image layout*, a `DescriptorImageLayout`:
+
+| Image layout | HLSL | Bindable images | Bindable layers |
+|---|---|---|---|
+| `Texture1D` | `Texture1D`, `RWTexture1D` | 1D | The first layer only |
+| `Texture1DArray` | `Texture1DArray`, `RWTexture1DArray` | 1D | Any range |
+| `Texture2D` | `Texture2D`, `RWTexture2D`, `Texture2DMS` | 2D and cube | The first layer only |
+| `Texture2DArray` | `Texture2DArray`, `RWTexture2DArray`, `Texture2DMSArray` | 2D and cube | Any range |
+| `Texture3D` | `Texture3D`, `RWTexture3D` | 3D | All (the full depth) |
+| `TextureCube` | `TextureCube` | Cube | The first 6 layers |
+| `TextureCubeArray` | `TextureCubeArray` | Cube | A multiple of 6 layers |
+
+Binding an image that does not fit the layout throws. Note that a `Texture2D` descriptor can only bind the first layer of an image: to access
+another face of a cube map, or another layer of an array image, declare the descriptor as `Texture2DArray` and bind the layers you need. Two
+descriptor types restrict the layouts further:
+
+- **`RWTexture`** cannot use `TextureCube` or `TextureCubeArray`: shaders write cube maps through a `RWTexture2DArray`.
+- **`InputAttachment`** must use `Texture2D` or `Texture2DArray`.
+
+For descriptor sets, you rarely need to state the layout: the engine takes it from the shader through reflection, along with the descriptor
+type. You only provide it in two cases:
+
+- **When defining a descriptor set layout yourself** instead of reflecting it, with `withTexture(binding, imageLayout)`,
+  `withTextureArray(binding, imageLayout, descriptors)` or `withInputAttachment(binding, imageLayout)` on the descriptor set layout builder.
+  `withTexture` and `withTextureArray` without a layout default to `Texture2D`.
+- **When updating a descriptor range**, which has no layout (see [describing bindings](#describing-bindings)).
+
+!!! info "Input attachments of layered frame buffers"
+    Frame buffers can contain images with multiple layers, for example to render into all faces of a cube map in one render pass. Input
+    attachments of such frame buffers are bound as array views over the layers the render pass renders into, even if it renders into a
+    single layer. Declare them as `Texture2DArray` in the shader, and address the layers relative to the first one (i.e. read index 0, if a
+    single layer is bound). `DescriptorBinding::inputAttachment(image, firstLayer, layers)` selects the layers explicitly, and the image
+    layout of the descriptor must be `Texture2DArray`.
 
 !!! tip "Prefer RGBA for images written by shaders"
     HLSL accesses `RWTexture` without declaring a format in the shader. Vulkan does not guarantee that BGRA formats such as `B8G8R8A8_UNORM`

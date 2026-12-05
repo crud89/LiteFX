@@ -23,6 +23,7 @@ private:
     Dictionary<const IVulkanImage*, VkImageView> m_swapChainViews;
     UInt32 m_secondaryCommandBufferCount = 0;
     SharedPtr<const VulkanFrameBuffer> m_activeFrameBuffer = nullptr;
+    SharedPtr<const IFrameBufferView> m_activeFrameBufferView = nullptr;
     const RenderTarget* m_presentTarget = nullptr;
     const RenderTarget* m_depthStencilTarget = nullptr;
     Optional<DescriptorBindingPoint> m_inputAttachmentSamplerBinding{ };
@@ -30,6 +31,7 @@ private:
     SharedPtr<const VulkanQueue> m_queue;
     bool m_onDefaultGraphicsQueue = false;
     UInt32 m_viewMask = 0x00;
+    std::pair<UInt32, UInt32> m_activeLayerRange{};
 
 public:
     VulkanRenderPassImpl(const VulkanDevice& device, const VulkanQueue& queue, Span<RenderTarget> renderTargets, Span<RenderPassDependency> inputAttachments, Optional<DescriptorBindingPoint> inputAttachmentSamplerBinding, UInt32 secondaryCommandBuffers, UInt32 viewMask) :
@@ -133,21 +135,21 @@ public:
         m_swapChainViews.clear();
     }
 
-    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Array<VkRenderingAttachmentInfo> colorTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         return m_renderTargets | std::views::filter([](const RenderTarget& renderTarget) { return renderTarget.type() != RenderTargetType::DepthStencil; }) |
-            std::views::transform([this, &frameBuffer](const RenderTarget& renderTarget) {
+            std::views::transform([this, &frameBuffer, &view](const RenderTarget& renderTarget) {
                 // Create an attachment info.
                 VkRenderingAttachmentInfo attachmentInfo = {
                     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                    .imageView = frameBuffer.imageView(renderTarget),
+                    .imageView = frameBuffer.imageView(renderTarget, view.get()),
                     .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
                     .loadOp = renderTarget.clearBuffer() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
                     .storeOp = renderTarget.isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
                     .clearValue = { .color = { .float32 = { renderTarget.clearValues().x(), renderTarget.clearValues().y(), renderTarget.clearValues().z(), renderTarget.clearValues().w() } } }
                 };
 
-                // Get the image and check if we need to resolve it.
+                // Get the image and check if we need to resolve it. This only affects swap chain images, which are never layered.
                 if (renderTarget.type() == RenderTargetType::Present && frameBuffer[renderTarget].samples() > MultiSamplingLevel::x1) // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
                 {
                     auto getImageView = [&](const IVulkanImage& image) -> VkImageView {
@@ -189,14 +191,14 @@ public:
             }) | std::ranges::to<Array<VkRenderingAttachmentInfo>>();
     }
 
-    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Optional<VkRenderingAttachmentInfo> depthTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         if (m_depthStencilTarget == nullptr || !::hasDepth(m_depthStencilTarget->format()))
             return std::nullopt;
 
         return VkRenderingAttachmentInfo {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = frameBuffer.imageView(*m_depthStencilTarget),
+            .imageView = frameBuffer.imageView(*m_depthStencilTarget, view.get()),
             .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
             .loadOp = m_depthStencilTarget->clearBuffer() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
             .storeOp = m_depthStencilTarget->isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
@@ -204,14 +206,14 @@ public:
         };
     }
 
-    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer)
+    Optional<VkRenderingAttachmentInfo> stencilTargetContext(const VulkanFrameBuffer& frameBuffer, const SharedPtr<const IFrameBufferView>& view)
     {
         if (m_depthStencilTarget == nullptr || !::hasStencil(m_depthStencilTarget->format()))
             return std::nullopt;
 
         return VkRenderingAttachmentInfo {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = frameBuffer.imageView(*m_depthStencilTarget),
+            .imageView = frameBuffer.imageView(*m_depthStencilTarget, view.get()),
             .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
             .loadOp = m_depthStencilTarget->clearStencil() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
             .storeOp = m_depthStencilTarget->isVolatile() ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
@@ -224,21 +226,23 @@ public:
         return m_secondaryCommandBuffers.at(static_cast<const IFrameBuffer*>(&frameBuffer));
     }
 
-    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external) 
+    void begin(const VulkanRenderPass& renderPass, const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& primaryCommandBuffer, bool external, const SharedPtr<const IFrameBufferView>& view)
     {
         // Only begin, if we are currently not running.
         if (m_activeFrameBuffer != nullptr) [[unlikely]]
             throw RuntimeException("Unable to begin a render pass, that is already running. End the current pass first.");
 
-        // Register the frame buffer.
+        // Register the frame buffer and store the view.
         registerFrameBuffer(renderPass, frameBuffer);
+        m_activeFrameBufferView = view;
 
         try
         {
             // Initialize the render pass context.
-            auto colorTargetInfos  = colorTargetContext(frameBuffer);
-            auto depthTargetInfo   = depthTargetContext(frameBuffer);
-            auto stencilTargetInfo = stencilTargetContext(frameBuffer);
+            auto colorTargetInfos  = colorTargetContext(frameBuffer, view);
+            auto depthTargetInfo   = depthTargetContext(frameBuffer, view);
+            auto stencilTargetInfo = stencilTargetContext(frameBuffer, view);
+            m_activeLayerRange = view == nullptr ? std::make_pair(0u, frameBuffer.layers()) : std::make_pair(view->firstLayer(), view->layers());
 
             // Build up the rendering info to begin the render pass.
             VkRect2D renderArea = { { 0, 0 }, { static_cast<UInt32>(frameBuffer.size().width()), static_cast<UInt32>(frameBuffer.size().height()) } };
@@ -247,7 +251,7 @@ public:
                 .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
                 .flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT,
                 .renderArea = renderArea,
-                .layerCount = 1,
+                .layerCount = m_activeLayerRange.second,
                 .viewMask = m_viewMask,
                 .colorAttachmentCount = static_cast<UInt32>(colorTargetInfos.size()),
                 .pColorAttachments = colorTargetInfos.data(),
@@ -272,16 +276,20 @@ public:
                     const auto withDepth = ::hasDepth(renderTarget.format());
             
                     if (withDepth)
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearBuffer()), ImageLayout::DepthWrite);
                     if (::hasStencil(renderTarget.format()))
-                        depthStencilBarrier.transition(image, 0u, image.levels(), 0u, image.layers(), withDepth ? 1u : 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
+                        depthStencilBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, withDepth ? 1u : 0u, accessBefore, ResourceAccess::DepthStencil, layoutBefore(renderTarget.clearStencil()), ImageLayout::DepthWrite);
                 }
                 else
-                    renderTargetBarrier.transition(image, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
+                    renderTargetBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, 0u, accessBefore, ResourceAccess::RenderTarget, layoutBefore(renderTarget.clearBuffer()), ImageLayout::RenderTarget);
             });
 
             std::ranges::for_each(m_inputAttachments, [&](const RenderPassDependency& dependency) {
-                inputAttachmentBarrier.transition(frameBuffer[dependency.renderTarget()], accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource); // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+                // Only transition the layers covered by the active view, but all planes (the range overload only transitions a single plane).
+                auto& image = frameBuffer[dependency.renderTarget()]; // NOLINT(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
+
+                for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+                    inputAttachmentBarrier.transition(image, 0u, image.levels(), m_activeLayerRange.first, m_activeLayerRange.second, plane, accessBefore, ResourceAccess::ShaderRead, ImageLayout::Common, ImageLayout::ShaderResource);
             });
 
             primaryCommandBuffer.barrier(renderTargetBarrier);
@@ -330,6 +338,7 @@ public:
         catch (...)
         {
             m_activeFrameBuffer.reset();
+            m_activeFrameBufferView.reset();
             m_external = false;
             throw;
         }
@@ -379,6 +388,11 @@ const VulkanDevice& VulkanRenderPass::device() const noexcept
 SharedPtr<const VulkanFrameBuffer> VulkanRenderPass::activeFrameBuffer() const noexcept
 {
     return m_impl->m_activeFrameBuffer;
+}
+
+SharedPtr<const IFrameBufferView> VulkanRenderPass::activeFrameBufferView() const noexcept
+{
+    return m_impl->m_activeFrameBufferView;
 }
 
 const VulkanQueue& VulkanRenderPass::commandQueue() const noexcept
@@ -456,7 +470,7 @@ UInt32 VulkanRenderPass::viewMask() const noexcept
     return m_impl->m_viewMask;
 }
 
-void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer) const
+void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     // Create the primary command buffer for the render pass.
     auto primaryCommandBuffer = m_impl->m_queue->createCommandBuffer(false);
@@ -465,10 +479,10 @@ void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer) const
     m_impl->m_device->setDebugName(std::as_const(*primaryCommandBuffer).handle(), VK_OBJECT_TYPE_COMMAND_BUFFER, std::format("{0} Primary Commands", this->name()).c_str());
 #endif
 
-    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false);
+    m_impl->begin(*this, frameBuffer, *primaryCommandBuffer, false, view);
 }
 
-void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer) const
+void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view) const
 {
     if (commandBuffer.secondary() || !commandBuffer.recording()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be a primary command buffer that is still recording.");
@@ -476,7 +490,7 @@ void VulkanRenderPass::begin(const VulkanFrameBuffer& frameBuffer, const VulkanC
     if (commandBuffer.queue().get() != m_impl->m_queue.get()) [[unlikely]]
         throw InvalidArgumentException("commandBuffer", "The command buffer must be created from the render pass queue.");
 
-    m_impl->begin(*this, frameBuffer, commandBuffer, true);
+    m_impl->begin(*this, frameBuffer, commandBuffer, true, view);
 }
 
 UInt64 VulkanRenderPass::end() const
@@ -538,14 +552,24 @@ UInt64 VulkanRenderPass::end() const
         
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
         std::ranges::for_each(m_impl->m_renderTargets, [&](const RenderTarget& renderTarget) {
-            if (renderTarget.type() == RenderTargetType::DepthStencil)
-                endBarrier.transition(frameBuffer[renderTarget], ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+            auto& image = frameBuffer[renderTarget];
+            if (renderTarget.type() == RenderTargetType::DepthStencil) {
+                const bool withDepth = ::hasDepth(renderTarget.format());
+
+                if (withDepth)
+                    endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+                if (::hasStencil(renderTarget.format()))
+                    endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, withDepth ? 1u : 0u, ResourceAccess::DepthStencilWrite, ResourceAccess::Common, ImageLayout::DepthWrite, ImageLayout::Common);
+            }
             else if (renderTarget.type() != RenderTargetType::Present || requiresResolve)
-                endBarrier.transition(frameBuffer[renderTarget], ResourceAccess::RenderTarget, ResourceAccess::Common, ImageLayout::RenderTarget, ImageLayout::Common);
+                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, 0u, ResourceAccess::RenderTarget, ResourceAccess::Common, ImageLayout::RenderTarget, ImageLayout::Common);
         });
 
         std::ranges::for_each(m_impl->m_inputAttachments, [&](const RenderPassDependency& dependency) {
-            endBarrier.transition(frameBuffer[dependency.renderTarget()], ResourceAccess::ShaderRead, ResourceAccess::Common, ImageLayout::ShaderResource, ImageLayout::Common);
+            auto& image = frameBuffer[dependency.renderTarget()];
+
+            for (UInt32 plane{ 0u }; plane < image.planes(); ++plane)
+                endBarrier.transition(image, 0u, image.levels(), m_impl->m_activeLayerRange.first, m_impl->m_activeLayerRange.second, plane, ResourceAccess::ShaderRead, ResourceAccess::Common, ImageLayout::ShaderResource, ImageLayout::Common);
         });
         // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 
@@ -569,6 +593,7 @@ UInt64 VulkanRenderPass::end() const
 
     // Reset the frame and active command buffers.
     m_impl->m_activeFrameBuffer = nullptr;
+    m_impl->m_activeFrameBufferView = nullptr;
     m_impl->m_activeCommandBuffer = nullptr;
     m_impl->m_external = false;
 

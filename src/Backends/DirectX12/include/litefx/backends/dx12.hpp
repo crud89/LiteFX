@@ -702,7 +702,7 @@ namespace LiteFX::Rendering::Backends {
         UInt32 globalIndex(UInt32 element = 0) const override;
 
     private:
-        void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const override;
+        void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const override;
     };
 
     /// @brief Implements a DirectX 12 @ref IDescriptorLayout
@@ -718,6 +718,8 @@ namespace LiteFX::Rendering::Backends {
     public:
         /// @brief Initializes a new DirectX 12 descriptor layout.
         ///
+        /// If @p type refers to an image descriptor, the image layout will be set to @ref DescriptorImageLayout::Texture2D. For all other types, it will be set to @ref DescriptorImageLayout::None.
+        /// 
         /// @param type The type of the descriptor.
         /// @param binding The binding point for the descriptor.
         /// @param elementSize The size of the descriptor.
@@ -725,6 +727,17 @@ namespace LiteFX::Rendering::Backends {
         /// @param unbounded If set to `true`, the descriptor will be defined as a runtime-allocated, unbounded array.
         /// @param local Determines if the descriptor is part of the local or global root signature for ray-tracing shaders.
         DirectX12DescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
+
+        /// @brief Initializes a new DirectX 12 descriptor layout.
+        ///
+        /// @param type The type of the descriptor.
+        /// @param binding The binding point for the descriptor.
+        /// @param elementSize The size of the descriptor.
+        /// @param imageLayout The layout of an image descriptor.
+        /// @param descriptors The number of descriptors in the descriptor array. If @p unbounded is set, this value sets the upper limit for the array size.
+        /// @param unbounded If set to `true`, the descriptor will be defined as a runtime-allocated, unbounded array.
+        /// @param local Determines if the descriptor is part of the local or global root signature for ray-tracing shaders.
+        DirectX12DescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, DescriptorImageLayout imageLayout, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
 
         /// @brief Initializes a new DirectX 12 descriptor layout for a static sampler.
         ///
@@ -743,6 +756,9 @@ namespace LiteFX::Rendering::Backends {
     public:
         /// @copydoc IDescriptorLayout::descriptorType
         DescriptorType descriptorType() const noexcept override;
+
+        /// @copydoc IDescriptorLayout::imageLayout
+        DescriptorImageLayout imageLayout() const noexcept override;
 
         /// @copydoc IDescriptorLayout::descriptors
         UInt32 descriptors() const noexcept override;
@@ -1843,7 +1859,8 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
-        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name = "");
+        /// @param layers The number of layers in the frame buffer's images.
+        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u);
 
         /// @brief Initializes a DirectX 12 frame buffer.
         ///
@@ -1851,8 +1868,9 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @see @ref IFrameBuffer::allocation_callback_type
-        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "");
+        DirectX12FrameBuffer(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u);
 
     private:
         DirectX12FrameBuffer(DirectX12FrameBuffer&&) noexcept = delete;
@@ -1869,9 +1887,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, StringView name = "") {
-            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, name);
+        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, name, layers);
         }
 
         /// @brief Initializes a DirectX 12 frame buffer.
@@ -1880,9 +1899,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "") {
-            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, std::move(allocationCallback), name);
+        static inline SharedPtr<DirectX12FrameBuffer> create(const DirectX12Device& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<DirectX12FrameBuffer>(device, renderArea, std::move(allocationCallback), name, layers);
         }
 
         // DirectX 12 FrameBuffer
@@ -1890,23 +1910,26 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Returns the descriptor handle for an image at the specified index.
         ///
         /// @param imageIndex The index of the image for which the descriptor handle should be returned.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(UInt32 imageIndex, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the descriptor handle for an image with the specified name.
         ///
         /// @param imageName The name of the image for which the descriptor handle should be returned.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
-        /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName) const;
+        /// @throws InvalidArgumentException Thrown, if the provided image name does not refer to an image within the frame buffer.
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(StringView imageName, const IFrameBufferView* view = nullptr) const;
         
         /// @brief Returns the descriptor handle for an image mapped to the specified render target.
         ///
         /// @param renderTarget The render target for which to return the image descriptor handle.
+        /// @param view The frame buffer view from which to obtain the descriptor. `nullptr` returns the default descriptor covering all layers.
         /// @return The descriptor handle for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget) const;
+        D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle(const RenderTarget& renderTarget, const IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -1918,6 +1941,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::getHeight
         size_t getHeight() const noexcept override;
+
+        /// @copydoc IFrameBuffer::layers
+        UInt32 layers() const noexcept override;
 
         /// @copydoc IFrameBuffer::mapRenderTarget(const RenderTarget&, UInt32)
         void mapRenderTarget(const RenderTarget& renderTarget, UInt32 index) override;
@@ -1960,11 +1986,14 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IFrameBuffer::resolveImage
         const IDirectX12Image& resolveImage(UInt64 hash) const override;
 
-        /// @copydoc IFrameBuffer::addImage(const String&, Format, MultiSamplingLevel, ResourceUsage)
-        void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) override;
+        /// @copydoc IFrameBuffer::addImage(const String&, Format, MultiSamplingLevel, ResourceUsage, ImageDimensions)
+        void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
 
-        /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage)
-        void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) override;
+        /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage, ImageDimensions)
+        void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
+
+        /// @copydoc IFrameBuffer::createView
+        SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) override;
 
         /// @copydoc IFrameBuffer::resize
         void resize(const Size2d& renderArea) override;
@@ -2125,6 +2154,9 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc RenderPass::activeFrameBuffer
         SharedPtr<const DirectX12FrameBuffer> activeFrameBuffer() const noexcept override;
 
+        /// @copydoc IRenderPass::activeFrameBufferView
+        SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept override;
+
         /// @copydoc RenderPass::commandQueue
         const DirectX12Queue& commandQueue() const noexcept override;
 
@@ -2155,11 +2187,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IRenderPass::inputAttachmentSamplerBinding
         const Optional<DescriptorBindingPoint>& inputAttachmentSamplerBinding() const noexcept override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        void begin(const DirectX12FrameBuffer& frameBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const DirectX12FrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        void begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const DirectX12FrameBuffer& frameBuffer, const DirectX12CommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
         /// @copydoc IRenderPass::end
         UInt64 end() const override;
@@ -2554,11 +2586,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc GraphicsDevice::makeBarrier
         [[nodiscard]] UniquePtr<DirectX12Barrier> makeBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&) const
-        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, UInt32) const
+        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type) const
-        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type, UInt32) const
+        [[nodiscard]] SharedPtr<DirectX12FrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback, UInt32 layers = 1u) const override;
 
         /// @copydoc IGraphicsDevice::maximumMultiSamplingLevel
         ///

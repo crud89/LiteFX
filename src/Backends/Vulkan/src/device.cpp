@@ -418,8 +418,8 @@ public:
         pDeviceFeatures12->hostQueryReset = true;
         pDeviceFeatures12->timelineSemaphore = true;
         pDeviceFeatures12->bufferDeviceAddress = true;
-        pDeviceFeatures12->shaderOutputViewportIndex = features.ViewInstancing;
-        pDeviceFeatures12->shaderOutputLayer = features.ViewInstancing;
+        pDeviceFeatures12->shaderOutputViewportIndex = true;
+        pDeviceFeatures12->shaderOutputLayer = true;
 
         VkPhysicalDeviceVulkan11Features deviceFeatures11{};
         auto pDeviceFeatures11 = defineExtension(deviceExtensionObjects, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, deviceFeatures11);
@@ -1006,14 +1006,14 @@ UniquePtr<VulkanBarrier> VulkanDevice::makeBarrier(PipelineStage syncBefore, Pip
     return makeUnique<VulkanBarrier>(syncBefore, syncAfter);
 }
 
-SharedPtr<VulkanFrameBuffer> VulkanDevice::makeFrameBuffer(StringView name, const Size2d& renderArea) const
+SharedPtr<VulkanFrameBuffer> VulkanDevice::makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers) const
 {
-    return VulkanFrameBuffer::create(*this, renderArea, name);
+    return VulkanFrameBuffer::create(*this, renderArea, name, layers);
 }
 
-SharedPtr<VulkanFrameBuffer> VulkanDevice::makeFrameBuffer(StringView name, const Size2d& renderArea, VulkanFrameBuffer::allocation_callback_type allocationCallback) const
+SharedPtr<VulkanFrameBuffer> VulkanDevice::makeFrameBuffer(StringView name, const Size2d& renderArea, VulkanFrameBuffer::allocation_callback_type allocationCallback, UInt32 layers) const
 {
-    return VulkanFrameBuffer::create(*this, renderArea, allocationCallback, name);
+    return VulkanFrameBuffer::create(*this, renderArea, allocationCallback, name, layers);
 }
 
 MultiSamplingLevel VulkanDevice::maximumMultiSamplingLevel(Format format) const

@@ -731,7 +731,7 @@ namespace LiteFX::Rendering::Backends {
         UInt32 globalIndex(UInt32 element = 0) const override;
 
     private:
-        void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const override;
+        void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const override;
     };
 
     /// @brief Implements a Vulkan @ref IDescriptorLayout
@@ -746,6 +746,8 @@ namespace LiteFX::Rendering::Backends {
 
     public:
         /// @brief Initializes a new Vulkan descriptor layout.
+        /// 
+        /// If @p type refers to an image descriptor, the image layout will be set to @ref DescriptorImageLayout::Texture2D. For all other types, it will be set to @ref DescriptorImageLayout::None.
         ///
         /// @param type The type of the descriptor.
         /// @param binding The binding point for the descriptor.
@@ -755,6 +757,18 @@ namespace LiteFX::Rendering::Backends {
         /// @param local Determines if the descriptor is part of the local or global root signature for ray-tracing shaders.
         /// @see @ref descriptors
         VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
+
+        /// @brief Initializes a new Vulkan descriptor layout.
+        ///
+        /// @param type The type of the descriptor.
+        /// @param binding The binding point for the descriptor.
+        /// @param elementSize The size of the descriptor.
+        /// @param imageLayout The layout of an image descriptor.
+        /// @param descriptors The number of descriptors in the descriptor array. If @p unbounded is set, this value sets the upper limit for the array size.
+        /// @param unbounded If set to `true`, the descriptor will be defined as a runtime-allocated, unbounded array.
+        /// @param local Determines if the descriptor is part of the local or global root signature for ray-tracing shaders.
+        /// @see @ref descriptors
+        VulkanDescriptorLayout(DescriptorType type, UInt32 binding, size_t elementSize, DescriptorImageLayout imageLayout, UInt32 descriptors = 1, bool unbounded = false, bool local = false);
 
         /// @brief Initializes a new Vulkan descriptor layout for a static sampler.
         ///
@@ -766,8 +780,9 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Initializes a new Vulkan descriptor layout for an input attachment.
         ///
         /// @param binding The binding point for the descriptor.
-        /// @param inputAttachmentIndex If @p type equals @ref DescriptorType::InputAttachment this value specifies the index of the input attachment. Otherwise, the value is ignored.
-        VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex);
+        /// @param inputAttachmentIndex The index of the input attachment.
+        /// @param imageLayout The image layout of the input attachment, i.e., how the shader accesses it. Must be @ref DescriptorImageLayout::Texture2D or @ref DescriptorImageLayout::Texture2DArray.
+        VulkanDescriptorLayout(UInt32 binding, UInt32 inputAttachmentIndex, DescriptorImageLayout imageLayout = DescriptorImageLayout::Texture2D);
 
         VulkanDescriptorLayout(VulkanDescriptorLayout&&) noexcept;
         VulkanDescriptorLayout(const VulkanDescriptorLayout&);
@@ -779,6 +794,9 @@ namespace LiteFX::Rendering::Backends {
     public:
         /// @copydoc IDescriptorLayout::descriptorType
         DescriptorType descriptorType() const noexcept override;
+
+        /// @copydoc IDescriptorLayout::imageLayout
+        DescriptorImageLayout imageLayout() const noexcept override;
 
         /// @copydoc IDescriptorLayout::descriptors
         UInt32 descriptors() const noexcept override;
@@ -1916,7 +1934,8 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
-        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name = "");
+        /// @param layers The number of layers in the frame buffer's images.
+        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u);
 
         /// @brief Initializes a Vulkan frame buffer.
         ///
@@ -1924,8 +1943,9 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @see @ref IFrameBuffer::allocation_callback_type
-        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "");
+        VulkanFrameBuffer(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u);
 
     private:
         VulkanFrameBuffer(VulkanFrameBuffer&&) noexcept = delete;
@@ -1942,9 +1962,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param device The device the frame buffer is allocated on.
         /// @param renderArea The initial size of the render area.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, StringView name = "") {
-            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, name);
+        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, name, layers);
         }
 
         /// @brief Initializes a Vulkan frame buffer.
@@ -1953,9 +1974,10 @@ namespace LiteFX::Rendering::Backends {
         /// @param renderArea The initial size of the render area.
         /// @param allocationCallback A callback that gets invoked, when the frame buffer allocates a new image.
         /// @param name The name of the frame buffer.
+        /// @param layers The number of layers in the frame buffer's images.
         /// @return A pointer to the newly created frame buffer instance.
-        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "") {
-            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, std::move(allocationCallback), name);
+        static inline SharedPtr<VulkanFrameBuffer> create(const VulkanDevice& device, const Size2d& renderArea, allocation_callback_type allocationCallback, StringView name = "", UInt32 layers = 1u) {
+            return SharedObject::create<VulkanFrameBuffer>(device, renderArea, std::move(allocationCallback), name, layers);
         }
 
         // Vulkan frame buffer interface.
@@ -1963,23 +1985,26 @@ namespace LiteFX::Rendering::Backends {
         /// @brief Returns the image view for an image at the specified index.
         ///
         /// @param imageIndex The index of the image for which the image view should be returned.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws ArgumentOutOfRangeException Thrown, if the provided image index does not address an image within the frame buffer.
-        VkImageView imageView(UInt32 imageIndex) const;
+        VkImageView imageView(UInt32 imageIndex, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image with the specified name.
         ///
         /// @param imageName The name of the image for which the image view should be returned.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
-        /// @throws InvalidArgumentException Thrown, if the provided image name does refer to an image within the frame buffer.
-        VkImageView imageView(StringView imageName) const;
+        /// @throws InvalidArgumentException Thrown, if the provided image name does not refer to an image within the frame buffer.
+        VkImageView imageView(StringView imageName, const IFrameBufferView* view = nullptr) const;
 
         /// @brief Returns the image view for an image mapped to the specified render target.
         ///
         /// @param renderTarget The render target for which to return the image image view.
+        /// @param view The frame buffer view from which to obtain the image view. `nullptr` returns the default image view covering all layers.
         /// @return The image view for the image.
         /// @throws InvalidArgumentException Thrown, if the provided render target is not mapped to an image within the frame buffer.
-        VkImageView imageView(const RenderTarget& renderTarget) const;
+        VkImageView imageView(const RenderTarget& renderTarget, const IFrameBufferView* view = nullptr) const;
 
         // FrameBuffer interface.
     public:
@@ -1991,6 +2016,9 @@ namespace LiteFX::Rendering::Backends {
 
         /// @copydoc IFrameBuffer::getHeight
         size_t getHeight() const noexcept override;
+
+        /// @copydoc IFrameBuffer::layers
+        UInt32 layers() const noexcept override;
 
         /// @copydoc IFrameBuffer::mapRenderTarget(const RenderTarget&, UInt32)
         void mapRenderTarget(const RenderTarget& renderTarget, UInt32 index) override;
@@ -2033,11 +2061,14 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IFrameBuffer::resolveImage
         const IVulkanImage& resolveImage(UInt64 hash) const override;
 
-        /// @copydoc IFrameBuffer::addImage(const String&, Format, MultiSamplingLevel, ResourceUsage)
-        void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) override;
+        /// @copydoc IFrameBuffer::addImage(const String&, Format, MultiSamplingLevel, ResourceUsage, ImageDimensions)
+        void addImage(const String& name, Format format, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
 
-        /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage)
-        void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage) override;
+        /// @copydoc IFrameBuffer::addImage(const String&, const RenderTarget&, MultiSamplingLevel, ResourceUsage, ImageDimensions)
+        void addImage(const String& name, const RenderTarget& renderTarget, MultiSamplingLevel samples = MultiSamplingLevel::x1, ResourceUsage usage = ResourceUsage::FrameBufferImage, ImageDimensions dimensions = ImageDimensions::DIM_2) override;
+
+        /// @copydoc IFrameBuffer::createView
+        SharedPtr<IFrameBufferView> createView(UInt32 firstLayer, UInt32 layers = 0u) override;
 
         /// @copydoc IFrameBuffer::resize
         void resize(const Size2d& renderArea) override;
@@ -2194,6 +2225,9 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc RenderPass::activeFrameBuffer
         SharedPtr<const VulkanFrameBuffer> activeFrameBuffer() const noexcept override;
 
+        /// @copydoc IRenderPass::activeFrameBufferView
+        SharedPtr<const IFrameBufferView> activeFrameBufferView() const noexcept override;
+
         /// @copydoc RenderPass::commandQueue
         const VulkanQueue& commandQueue() const noexcept override;
 
@@ -2224,11 +2258,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc IRenderPass::inputAttachmentSamplerBinding
         const Optional<DescriptorBindingPoint>& inputAttachmentSamplerBinding() const noexcept override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&)
-        void begin(const VulkanFrameBuffer& frameBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const VulkanFrameBuffer& frameBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
-        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&)
-        void begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer) const override;
+        /// @copydoc IRenderPass::begin(const IFrameBuffer&, const ICommandBuffer&, SharedPtr<const IFrameBufferView>)
+        void begin(const VulkanFrameBuffer& frameBuffer, const VulkanCommandBuffer& commandBuffer, SharedPtr<const IFrameBufferView> view = nullptr) const override;
 
         /// @copydoc IRenderPass::end
         UInt64 end() const override;
@@ -2678,11 +2712,11 @@ namespace LiteFX::Rendering::Backends {
         /// @copydoc GraphicsDevice::makeBarrier
         [[nodiscard]] UniquePtr<VulkanBarrier> makeBarrier(PipelineStage syncBefore, PipelineStage syncAfter) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&) const
-        [[nodiscard]] SharedPtr<VulkanFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, UInt32) const
+        [[nodiscard]] SharedPtr<VulkanFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers = 1u) const override;
 
-        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type) const
-        [[nodiscard]] SharedPtr<VulkanFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, VulkanFrameBuffer::allocation_callback_type allocationCallback) const override;
+        /// @copydoc GraphicsDevice::makeFrameBuffer(StringView, const Size2d&, frame_buffer_type::allocation_callback_type, UInt32) const
+        [[nodiscard]] SharedPtr<VulkanFrameBuffer> makeFrameBuffer(StringView name, const Size2d& renderArea, VulkanFrameBuffer::allocation_callback_type allocationCallback, UInt32 layers = 1u) const override;
 
         /// @copydoc IGraphicsDevice::maximumMultiSamplingLevel
         MultiSamplingLevel maximumMultiSamplingLevel(Format format) const override;

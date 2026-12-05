@@ -85,7 +85,7 @@ public:
         auto device = m_layout->device();
         auto offset = m_layout->getDescriptorOffset(binding, descriptor);
 
-        writeImageDescriptor(*device, descriptorLayout.descriptorType(), image, firstLevel, levels, firstLayer, layers, this->localHandle(DescriptorHeapType::Resource, offset));
+        writeImageDescriptor(*device, descriptorLayout.descriptorType(), descriptorLayout.imageLayout(), image, firstLevel, levels, firstLayer, layers, this->localHandle(DescriptorHeapType::Resource, offset));
         device->updateGlobalDescriptors(parent, binding, descriptor, 1u);
     }
 

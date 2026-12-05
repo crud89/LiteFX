@@ -506,14 +506,14 @@ UniquePtr<DirectX12Barrier> DirectX12Device::makeBarrier(PipelineStage syncBefor
 	return makeUnique<DirectX12Barrier>(syncBefore, syncAfter);
 }
 
-SharedPtr<DirectX12FrameBuffer> DirectX12Device::makeFrameBuffer(StringView name, const Size2d& renderArea) const
+SharedPtr<DirectX12FrameBuffer> DirectX12Device::makeFrameBuffer(StringView name, const Size2d& renderArea, UInt32 layers) const
 {
-	return DirectX12FrameBuffer::create(*this, renderArea, name);
+	return DirectX12FrameBuffer::create(*this, renderArea, name, layers);
 }
 
-SharedPtr<DirectX12FrameBuffer> DirectX12Device::makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback) const
+SharedPtr<DirectX12FrameBuffer> DirectX12Device::makeFrameBuffer(StringView name, const Size2d& renderArea, DirectX12FrameBuffer::allocation_callback_type allocationCallback, UInt32 layers) const
 {
-	return DirectX12FrameBuffer::create(*this, renderArea, allocationCallback, name);
+	return DirectX12FrameBuffer::create(*this, renderArea, allocationCallback, name, layers);
 }
 
 MultiSamplingLevel DirectX12Device::maximumMultiSamplingLevel(Format format) const

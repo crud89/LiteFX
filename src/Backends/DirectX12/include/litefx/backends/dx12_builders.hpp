@@ -211,8 +211,8 @@ namespace LiteFX::Rendering::Backends {
 
 		// DescriptorSetLayoutBuilder interface.
 	protected:
-		/// @copydoc DescriptorSetLayoutBuilder::makeDescriptor(DescriptorType, UInt32, UInt32, UInt32, bool)
-		DirectX12DescriptorLayout makeDescriptor(DescriptorType type, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded) override;
+		/// @copydoc DescriptorSetLayoutBuilder::makeDescriptor(DescriptorType, DescriptorImageLayout, UInt32, UInt32, UInt32, bool)
+		DirectX12DescriptorLayout makeDescriptor(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, UInt32 descriptorSize, UInt32 descriptors, bool unbounded) override;
 
 		/// @copydoc DescriptorSetLayoutBuilder::makeDescriptor(UInt32, FilterMode, FilterMode, BorderMode, BorderMode, BorderMode, MipMapMode, Float, Float, Float, Float)
 		DirectX12DescriptorLayout makeDescriptor(UInt32 binding, FilterMode magFilter, FilterMode minFilter, BorderMode borderU, BorderMode borderV, BorderMode borderW, MipMapMode mipMapMode, Float mipMapBias, Float minLod, Float maxLod, Float anisotropy) override;

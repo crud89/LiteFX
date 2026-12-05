@@ -66,6 +66,7 @@ private:
         UInt32 elements{};
         UInt32 inputAttachmentIndex{};
         DescriptorType type{ DescriptorType::ConstantBuffer };
+        DescriptorImageLayout imageLayout{ DescriptorImageLayout::None };
         SharedPtr<IVulkanSampler> staticSampler{};
         bool unbounded{ false }, local{ false };
 
@@ -76,6 +77,7 @@ private:
                 this->elements == rhs.elements &&
                 this->elementSize == rhs.elementSize &&
                 this->type == rhs.type &&
+                this->imageLayout == rhs.imageLayout &&
                 this->unbounded == rhs.unbounded &&
                 this->local == rhs.local;
         }
@@ -327,6 +329,22 @@ public:
                     }
                     }
 
+                    // Reflect how image descriptors are accessed by the shader.
+                    auto imageLayout = DescriptorImageLayout::None;
+
+                    if (type == DescriptorType::Texture || type == DescriptorType::RWTexture || type == DescriptorType::InputAttachment)
+                    {
+                        switch (descriptor->image.dim)
+                        {
+                        case SpvDim1D:          imageLayout = descriptor->image.arrayed ? DescriptorImageLayout::Texture1DArray : DescriptorImageLayout::Texture1D; break;
+                        case SpvDim2D:          imageLayout = descriptor->image.arrayed ? DescriptorImageLayout::Texture2DArray : DescriptorImageLayout::Texture2D; break;
+                        case SpvDim3D:          imageLayout = DescriptorImageLayout::Texture3D; break;
+                        case SpvDimCube:        imageLayout = descriptor->image.arrayed ? DescriptorImageLayout::TextureCubeArray : DescriptorImageLayout::TextureCube; break;
+                        case SpvDimSubpassData: imageLayout = descriptor->image.arrayed ? DescriptorImageLayout::Texture2DArray : DescriptorImageLayout::Texture2D; break;
+                        default: throw RuntimeException("The shader exposes an image at binding {0} (space {1}) with an unsupported dimension.", descriptor->binding, descriptor->set);
+                        }
+                    }
+
                     // Count the array elements.
                     // NOTE: Actually there is a difference between declaring a descriptor an array (e.g. `StructuredBuffer<T> buffers[10]`) and declaring an array of descriptors 
                     //       (e.g. `StructuredBuffer<T> buffers[]`). The first variant only takes up a single descriptor, to which a buffer array can be bound. The second variant describes an 
@@ -351,6 +369,7 @@ public:
                         .elements = descriptors, 
                         .inputAttachmentIndex = inputAttachmentIndex, 
                         .type = type, 
+                        .imageLayout = imageLayout,
                         .unbounded = descriptor->type_description->op == SpvOp::SpvOpTypeRuntimeArray, 
                         .local = localBinding.has_value() && localBinding->Register == descriptor->binding && localBinding->Space == descriptor->set };
                 });
@@ -368,8 +387,8 @@ public:
                         if (auto match = std::ranges::find_if(layout.descriptors, [&descriptor](const DescriptorInfo& element) { return element.location == descriptor.location; }); match == layout.descriptors.end())
                             layout.descriptors.push_back(descriptor);
                         else if (!descriptor.equals(*match))
-                            LITEFX_WARNING(VULKAN_LOG, "Mismatching descriptors detected: the descriptor at location {0} ({3} elements with size of {4} bytes) of the descriptor set {1} in shader stage {2} conflicts with a descriptor from at least one other shader stage and will be dropped (conflicts with descriptor of type {8} in stage/s {5} with {6} elements of {7} bytes).",
-                                descriptor.location, descriptorSet->set, shaderModule->type(), descriptor.elements, descriptor.elementSize, layout.stage, match->elements, match->elementSize, match->type);
+                            LITEFX_WARNING(VULKAN_LOG, "Mismatching descriptors detected: the descriptor at location {0} ({3} elements with size of {4} bytes, image layout {9}) of the descriptor set {1} in shader stage {2} conflicts with a descriptor from at least one other shader stage and will be dropped (conflicts with descriptor of type {8} in stage/s {5} with {6} elements of {7} bytes, image layout {10}).",
+                                descriptor.location, descriptorSet->set, shaderModule->type(), descriptor.elements, descriptor.elementSize, layout.stage, match->elements, match->elementSize, match->type, descriptor.imageLayout, match->imageLayout);
                     }
 
                     // Store the stage.
@@ -440,9 +459,9 @@ public:
                         if (descriptor.type == DescriptorType::Sampler && descriptor.staticSampler != nullptr)
                             return { *descriptor.staticSampler, descriptor.location };
                         else if (descriptor.type == DescriptorType::InputAttachment)
-                            return { descriptor.type, descriptor.location, descriptor.inputAttachmentIndex };
+                            return { descriptor.location, descriptor.inputAttachmentIndex, descriptor.imageLayout };
                         else [[likely]]
-                            return { descriptor.type, descriptor.location, descriptor.elementSize, descriptor.elements, descriptor.unbounded, descriptor.local };
+                            return { descriptor.type, descriptor.location, descriptor.elementSize, descriptor.imageLayout, descriptor.elements, descriptor.unbounded, descriptor.local };
                     }) | std::ranges::to<std::vector>();
 
                 co_yield VulkanDescriptorSetLayout::create(*device, descriptorLayouts, space, stage);

@@ -248,6 +248,25 @@ struct LITEFX_RENDERING_API std::formatter<DescriptorType> : std::formatter<std:
 };
 
 template <>
+struct LITEFX_RENDERING_API std::formatter<DescriptorImageLayout> : std::formatter<std::string_view> {
+	auto format(DescriptorImageLayout l, std::format_context& ctx) const {
+		string_view name = "Invalid";
+		switch (l) {
+		using enum DescriptorImageLayout;
+		case None: name = "None"; break;
+		case Texture1D: name = "Texture1D"; break;
+		case Texture1DArray: name = "Texture1DArray"; break;
+		case Texture2D: name = "Texture2D"; break;
+		case Texture2DArray: name = "Texture2DArray"; break;
+		case Texture3D: name = "Texture3D"; break;
+		case TextureCube: name = "TextureCube"; break;
+		case TextureCubeArray: name = "TextureCubeArray"; break;
+		}
+		return formatter<string_view>::format(name, ctx);
+	}
+};
+
+template <>
 struct LITEFX_RENDERING_API std::formatter<DescriptorHeapType> : std::formatter<std::string_view> {
 	auto format(DescriptorHeapType t, std::format_context& ctx) const {
 		string_view name = "Invalid";
