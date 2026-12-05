@@ -117,6 +117,10 @@ auto startCallback = [this]<typename TBackend>(TBackend* backend) {
 Each frame buffer has a *render area*, which is the default size of the images it allocates. Here, it is taken from the swap chain, so that
 the images match the window. `addImages` then allocates an image for each render target of the render pass.
 
+!!! info "Layered frame buffers"
+    Frame buffers can also have multiple layers, which lets a render pass render into several layers of its images at once, for example all
+    faces of a cube map. The triangle only needs a single layer, which is the default.
+
 !!! tip
 
     The [render passes sample](https://github.com/crud89/LiteFX/tree/main/src/Samples/RenderPasses) shows how multiple render passes share

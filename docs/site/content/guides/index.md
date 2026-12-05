@@ -13,6 +13,14 @@ to come back to, while the [tutorials](../tutorials/index.md) teach the engine s
 
     [:octicons-arrow-right-24: Get started](getting-started/index.md)
 
+-   :material-database-cog-outline:{ .lg .middle } __Resource management__
+
+    ---
+
+    Create buffers, textures and samplers, get data into and out of them, and make them available to shaders through descriptors.
+
+    [:octicons-arrow-right-24: Read the guide](resource-management/index.md)
+
 -   :material-sync:{ .lg .middle } __Synchronization__
 
     ---
@@ -21,13 +29,5 @@ to come back to, while the [tutorials](../tutorials/index.md) teach the engine s
     pitfalls.
 
     [:octicons-arrow-right-24: Read the guide](synchronization/index.md)
-
--   :material-database-cog-outline:{ .lg .middle } __Resource management__
-
-    ---
-
-    Create buffers, textures and samplers, get data into and out of them, and make them available to shaders through descriptors.
-
-    [:octicons-arrow-right-24: Read the guide](resource-management/index.md)
 
 </div>

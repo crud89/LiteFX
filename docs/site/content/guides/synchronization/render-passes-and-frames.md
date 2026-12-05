@@ -21,6 +21,15 @@ When the render pass **begins**:
   can, for example, clear the stencil buffer while keeping the depth values of a previous pass.
 - **Input attachments** are transitioned from `Common` into `ShaderResource`, so that the shaders can sample them.
 
+!!! info "Layered frame buffers"
+    Frame buffers can contain images with multiple layers. A render pass renders into all of them, unless you begin it with a *frame buffer
+    view* (`frameBuffer.createView(firstLayer, layers)`), for example to render one shadow cascade at a time. All barriers of the render pass,
+    for render targets and input attachments alike, then only cover the layers of the view. The other layers are not touched, and stay in
+    their current state.
+
+    A view lives as long as you hold a reference to it. Like any resource the GPU may still use, release it only after the last frame that
+    rendered with it has finished.
+
 When the render pass **ends**:
 
 - **All render targets and input attachments are transitioned back to `Common`.** Their writes are complete, but not yet visible to any

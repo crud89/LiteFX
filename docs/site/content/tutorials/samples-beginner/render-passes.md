@@ -35,7 +35,7 @@ std::ranges::for_each(frameBuffers, [&firstPass, &thirdPass](auto& frameBuffer) 
 
 ## Input attachments
 
-The second pass reads the color target of the first one. Such a *input attachment* is declared on the render pass, together with the sampler
+The second pass reads the color target of the first one. Such an *input attachment* is declared on the render pass, together with the sampler
 the shader uses to read it:
 
 ```cpp
@@ -52,6 +52,12 @@ inserts the barriers that make the image readable, so the second pass's shader o
 Texture2D gBufferColor : register(t0, space0);
 SamplerState gBufferSampler : register(s0, space1);
 ```
+
+!!! info "Layered frame buffers"
+    The sample's frame buffers have a single layer. Frame buffers can also have multiple layers, and render passes can render into a subset of
+    them. Input attachments of such frame buffers are bound as arrays, so the shader declares them as `Texture2DArray`, and reads layer 0 if
+    the pass renders into a single layer (see [input attachments of layered frame
+    buffers](../../guides/resource-management/descriptor-bindings.md#image-layouts)).
 
 ## Targets with explicit locations
 

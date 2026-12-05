@@ -142,6 +142,11 @@ A few things to keep in mind:
 
 Render targets are images as well, but you rarely create them yourself: frame buffers allocate them for the render targets of a render pass.
 
+!!! info "Layered frame buffers"
+    A frame buffer can be created with multiple layers (`makeFrameBuffer(name, renderArea, layers)`), in which case each of its images has that
+    many layers. Images can also be cube maps (`addImage(..., ImageDimensions::CUBE)`), which requires a square render area and a multiple of
+    6 layers. Shaders read such images through array or cube map descriptors (see [image layouts](descriptor-bindings.md#image-layouts)).
+
 ## Samplers
 
 A sampler describes how a shader reads a texture: how it filters between pixels and mip levels, and what happens outside the texture's

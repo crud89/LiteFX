@@ -59,7 +59,8 @@ auto frameBuffer = device->makeFrameBuffer(std::format("Frame Buffer {0}", index
 The callback returns the aliased images by name, and `nullptr` for everything else, which lets the frame buffer allocate as usual:
 
 ```cpp
-SharedPtr<const typename TRenderBackend::image_type> frameBufferAllocationCallback(Optional<UInt64> renderTargetId, const Size2d&, ResourceUsage, Format, MultiSamplingLevel, const String& name) const {
+SharedPtr<const typename TRenderBackend::image_type> frameBufferAllocationCallback(Optional<UInt64> renderTargetId, const Size2d&, ResourceUsage, Format,
+    MultiSamplingLevel, ImageDimensions, UInt32, const String& name) const {
     switch (renderTargetId.value_or(hash(name)))
     {
     case hash("Depth"):
@@ -72,6 +73,11 @@ SharedPtr<const typename TRenderBackend::image_type> frameBufferAllocationCallba
     }
 }
 ```
+
+The callback receives everything needed to allocate the image itself: the render area, usage, format and samples, as well as the dimensions
+and the number of layers, which differ from the defaults for [layered frame
+buffers](../../guides/synchronization/render-passes-and-frames.md#what-a-render-pass-does). The frame buffer uses a returned image as it
+is, so make sure it matches them.
 
 Names matter here: mapping render targets to images works by name, so the names in the allocation, in the callback and in the render targets
 have to match.

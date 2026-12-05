@@ -109,6 +109,10 @@ nav:
           - guides/getting-started/index.md
           - Installation: guides/getting-started/installation.md
           - Project Setup: guides/getting-started/project-setup.md
+      - Resource Management:
+          - guides/resource-management/index.md
+          - Buffers, Textures and Samplers: guides/resource-management/buffers-textures-samplers.md
+          - Descriptor Bindings: guides/resource-management/descriptor-bindings.md
       - Synchronization:
           - guides/synchronization/index.md
           - Queues and Fences: guides/synchronization/queues-and-fences.md
@@ -116,10 +120,6 @@ nav:
           - Barriers: guides/synchronization/barriers.md
           - Render Passes and Frames: guides/synchronization/render-passes-and-frames.md
           - Patterns and Pitfalls: guides/synchronization/patterns.md
-      - Resource Management:
-          - guides/resource-management/index.md
-          - Buffers, Textures and Samplers: guides/resource-management/buffers-textures-samplers.md
-          - Descriptor Bindings: guides/resource-management/descriptor-bindings.md
   - Tutorials:
       - tutorials/index.md
       - Your First Triangle:
