@@ -418,8 +418,8 @@ public:
         pDeviceFeatures12->hostQueryReset = true;
         pDeviceFeatures12->timelineSemaphore = true;
         pDeviceFeatures12->bufferDeviceAddress = true;
-        pDeviceFeatures12->shaderOutputViewportIndex = features.ViewInstancing;
-        pDeviceFeatures12->shaderOutputLayer = features.ViewInstancing;
+        pDeviceFeatures12->shaderOutputViewportIndex = true;
+        pDeviceFeatures12->shaderOutputLayer = true;
 
         VkPhysicalDeviceVulkan11Features deviceFeatures11{};
         auto pDeviceFeatures11 = defineExtension(deviceExtensionObjects, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, deviceFeatures11);
