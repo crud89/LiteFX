@@ -207,7 +207,12 @@ namespace LiteFX::Rendering::Backends {
         
         const UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
         const UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;
+        const bool multiSampled = image.samples() != MultiSamplingLevel::x1;
+        constexpr UInt32 CUBE_FACES = 6u;
 
+        // NOTE: The view dimension follows the image layout the descriptor is declared with, so that it matches the shader's declaration. Whether or not a view is multi-sampled follows 
+        //       from the image. `IImage::validateBinding` ensures, that the image and the bound layers are compatible with the layout. In particular, non-array and cube map layouts always 
+        //       start at the first layer, as `TEXTURE1D`, `TEXTURE2D(MS)` and `TEXTURECUBE` views cannot address other array slices.
         // NOLINTBEGIN(cppcoreguidelines-pro-type-union-access)
         if (type == DescriptorType::RWTexture)
         {
@@ -218,58 +223,49 @@ namespace LiteFX::Rendering::Backends {
 
             D3D12_UNORDERED_ACCESS_VIEW_DESC textureView = { .Format = DX12::getFormat(format) };
 
-            switch (image.dimensions())
+            switch (imageLayout)
             {
-            case ImageDimensions::DIM_1:
-                if (image.layers() == 1)
+            case DescriptorImageLayout::Texture1D:
+                textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE1D;
+                textureView.Texture1D = { .MipSlice = firstLevel };
+                break;
+            case DescriptorImageLayout::Texture1DArray:
+                textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE1DARRAY;
+                textureView.Texture1DArray = { .MipSlice = firstLevel, .FirstArraySlice = firstLayer, .ArraySize = numLayers };
+                break;
+            case DescriptorImageLayout::Texture2D:
+                if (multiSampled)
                 {
-                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE1D;
-                    textureView.Texture1D = { .MipSlice = firstLevel };
+                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DMS;
+                    textureView.Texture2DMS = { };
                 }
                 else
                 {
-                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE1DARRAY;
-                    textureView.Texture1DArray = { .MipSlice = firstLevel, .FirstArraySlice = firstLayer, .ArraySize = numLayers };
+                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+                    textureView.Texture2D = { .MipSlice = firstLevel, .PlaneSlice = 0 };
                 }
 
                 break;
-            case ImageDimensions::DIM_2:
-                if (image.samples() == MultiSamplingLevel::x1)
+            case DescriptorImageLayout::Texture2DArray:
+                if (multiSampled)
                 {
-                    if (image.layers() == 1)
-                    {
-                        textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-                        textureView.Texture2D = { .MipSlice = firstLevel, .PlaneSlice = 0 };
-                    }
-                    else
-                    {
-                        textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
-                        textureView.Texture2DArray = { .MipSlice = firstLevel, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .PlaneSlice = 0 };
-                    }
+                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DMSARRAY;
+                    textureView.Texture2DMSArray = { .FirstArraySlice = firstLayer, .ArraySize = numLayers };
                 }
                 else
                 {
-                    if (image.layers() == 1)
-                    {
-                        textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DMS;
-                        textureView.Texture2DMS = { };
-                    }
-                    else
-                    {
-                        textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DMSARRAY;
-                        textureView.Texture2DMSArray = { .FirstArraySlice = firstLayer, .ArraySize = numLayers };
-                    }
+                    textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
+                    textureView.Texture2DArray = { .MipSlice = firstLevel, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .PlaneSlice = 0 };
                 }
 
                 break;
-            case ImageDimensions::DIM_3:
+            case DescriptorImageLayout::Texture3D:
                 textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
                 textureView.Texture3D = { .MipSlice = firstLevel, .FirstWSlice = 0, .WSize = UINT_MAX };
                 break;
-            case ImageDimensions::CUBE:
-                textureView.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
-                textureView.Texture2DArray = { .MipSlice = firstLevel, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .PlaneSlice = 0 };
-                break;
+            default: [[unlikely]]
+                // NOTE: Cube maps cannot be written (see `IDescriptorLayout::validateImageLayout`).
+                throw InvalidArgumentException("imageLayout", "Writable images cannot be bound with the image layout {0}.", imageLayout);
             }
 
             device.handle()->CreateUnorderedAccessView(image.handle().Get(), nullptr, &textureView, target);
@@ -295,63 +291,56 @@ namespace LiteFX::Rendering::Backends {
                 }
             }
 
-            // Input attachments of cube images are bound as 2D array views, as they may only cover a sub-range of the faces (e.g., when rendering a single face from a frame buffer view). Note 
-            // that non-array views cannot address a non-zero array slice, so whether or not a view is an array view only depends on the image (not the number of bound layers).
-            bool arrayView = image.layers() > 1;
-            auto dimensions = type == DescriptorType::InputAttachment && image.dimensions() == ImageDimensions::CUBE ? ImageDimensions::DIM_2 : image.dimensions();
-
-            switch (dimensions)
+            switch (imageLayout)
             {
-            case ImageDimensions::DIM_1:
-                if (!arrayView)
+            case DescriptorImageLayout::Texture1D:
+                textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1D;
+                textureView.Texture1D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .ResourceMinLODClamp = 0 };
+                break;
+            case DescriptorImageLayout::Texture1DArray:
+                textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1DARRAY;
+                textureView.Texture1DArray = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .ResourceMinLODClamp = 0 };
+                break;
+            case DescriptorImageLayout::Texture2D:
+                if (multiSampled)
                 {
-                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1D;
-                    textureView.Texture1D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .ResourceMinLODClamp = 0 };
+                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS;
+                    textureView.Texture2DMS = { };
                 }
                 else
                 {
-                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1DARRAY;
-                    textureView.Texture1DArray = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .ResourceMinLODClamp = 0 };
+                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+                    textureView.Texture2D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .PlaneSlice = 0, .ResourceMinLODClamp = 0 };
                 }
 
                 break;
-            case ImageDimensions::DIM_2:
-                if (image.samples() == MultiSamplingLevel::x1)
+            case DescriptorImageLayout::Texture2DArray:
+                if (multiSampled)
                 {
-                    if (!arrayView)
-                    {
-                        textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-                        textureView.Texture2D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .PlaneSlice = 0, .ResourceMinLODClamp = 0 };
-                    }
-                    else
-                    {
-                        textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
-                        textureView.Texture2DArray = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .PlaneSlice = 0, .ResourceMinLODClamp = 0 };
-                    }
+                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMSARRAY;
+                    textureView.Texture2DMSArray = { .FirstArraySlice = firstLayer, .ArraySize = numLayers };
                 }
                 else
                 {
-                    if (!arrayView)
-                    {
-                        textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS;
-                        textureView.Texture2DMS = { };
-                    }
-                    else
-                    {
-                        textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMSARRAY;
-                        textureView.Texture2DMSArray = { .FirstArraySlice = firstLayer, .ArraySize = numLayers };
-                    }
+                    textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+                    textureView.Texture2DArray = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .FirstArraySlice = firstLayer, .ArraySize = numLayers, .PlaneSlice = 0, .ResourceMinLODClamp = 0 };
                 }
 
                 break;
-            case ImageDimensions::DIM_3:
+            case DescriptorImageLayout::Texture3D:
                 textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
                 textureView.Texture3D = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .ResourceMinLODClamp = 0 };
                 break;
-            case ImageDimensions::CUBE:
+            case DescriptorImageLayout::TextureCube:
                 textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
                 textureView.TextureCube = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .ResourceMinLODClamp = 0 };
                 break;
+            case DescriptorImageLayout::TextureCubeArray:
+                textureView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+                textureView.TextureCubeArray = { .MostDetailedMip = firstLevel, .MipLevels = numLevels, .First2DArrayFace = firstLayer, .NumCubes = numLayers / CUBE_FACES, .ResourceMinLODClamp = 0 };
+                break;
+            default: [[unlikely]]
+                throw InvalidArgumentException("imageLayout", "The image layout {0} does not describe an image view.", imageLayout);
             }
 
             device.handle()->CreateShaderResourceView(image.handle().Get(), &textureView, target);
