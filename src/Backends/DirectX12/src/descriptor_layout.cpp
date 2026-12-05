@@ -34,9 +34,8 @@ private:
 
 public:
     DirectX12DescriptorLayoutImpl(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-        m_elementSize(elementSize), m_binding(binding), m_descriptorType(type), m_imageLayout(imageLayout), m_descriptors(descriptors), m_local(local), m_unbounded(unbounded)
+        m_elementSize(elementSize), m_binding(binding), m_descriptorType(type), m_bufferType(DirectX12DescriptorLayout::getBufferType(type)), m_descriptors(descriptors), m_local(local), m_unbounded(unbounded), m_imageLayout(imageLayout)
     {
-        m_bufferType = DirectX12DescriptorLayout::getBufferType(type);
         DirectX12DescriptorLayout::validateImageLayout(type, imageLayout);
     }
 

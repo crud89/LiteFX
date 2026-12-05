@@ -33,9 +33,8 @@ private:
 
 public:
     VulkanDescriptorLayoutImpl(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 binding, size_t elementSize, UInt32 descriptors, bool unbounded, bool local) :
-        m_elementSize(elementSize), m_binding(binding), m_descriptors(descriptors), m_inputAttachmentIndex(0), m_descriptorType(type), m_unbounded(unbounded), m_local(local), m_imageLayout(imageLayout)
+        m_elementSize(elementSize), m_binding(binding), m_descriptors(descriptors), m_inputAttachmentIndex(0), m_descriptorType(type), m_bufferType(VulkanDescriptorLayout::getBufferType(type)), m_unbounded(unbounded), m_local(local), m_imageLayout(imageLayout)
     {
-        m_bufferType = VulkanDescriptorLayout::getBufferType(type);
         VulkanDescriptorLayout::validateImageLayout(type, imageLayout);
     }
 

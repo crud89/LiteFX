@@ -4534,10 +4534,11 @@ namespace LiteFX::Rendering {
             if (firstLevel + numLevels > imageLevels) [[unlikely]]
                 throw ArgumentOutOfRangeException("levels", "The requested levels {0}-{1} exceed the image's {2} levels.", firstLevel, firstLevel + numLevels, imageLevels);
 
-            if (this->dimensions() == ImageDimensions::DIM_3)
+            if (this->dimensions() == ImageDimensions::DIM_3) {
                 // 3D views always cover the full depth, as Vulkan cannot select depth slices.
                 if (firstLayer != 0 || layers > 1) [[unlikely]]
                     throw InvalidArgumentException("layers", "3D image descriptors cannot select depth slices.");
+            }
             else if (firstLayer + numLayers > imageLayers) [[unlikely]]
                 throw ArgumentOutOfRangeException("layers", "The requested layers exceed the image's {0} layers.", imageLayers);
 
