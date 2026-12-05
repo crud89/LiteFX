@@ -45,6 +45,7 @@ private:
         UInt32 elements;
         bool unbounded = false;
         DescriptorType type;
+        DescriptorImageLayout imageLayout = DescriptorImageLayout::None;
         Variant<std::monostate, D3D12_STATIC_SAMPLER_DESC, SharedPtr<DirectX12Sampler>> staticSamplerState = std::monostate{};
         bool local = false;
 
@@ -55,7 +56,8 @@ private:
                 this->elements == rhs.elements &&
                 this->elementSize == rhs.elementSize &&
                 this->unbounded == rhs.unbounded &&
-                this->type == rhs.type;
+                this->type == rhs.type &&
+                this->imageLayout == rhs.imageLayout;
         }
     };
 
@@ -276,11 +278,29 @@ public:
         // NOLINTEND(cppcoreguidelines-pro-type-union-access)
     }
 
+    static DescriptorImageLayout getImageLayout(const D3D12_SHADER_INPUT_BIND_DESC& inputDesc)
+    {
+        switch (inputDesc.Dimension)
+        {
+        case D3D_SRV_DIMENSION_TEXTURE1D:        return DescriptorImageLayout::Texture1D;
+        case D3D_SRV_DIMENSION_TEXTURE1DARRAY:   return DescriptorImageLayout::Texture1DArray;
+        case D3D_SRV_DIMENSION_TEXTURE2D:
+        case D3D_SRV_DIMENSION_TEXTURE2DMS:      return DescriptorImageLayout::Texture2D;
+        case D3D_SRV_DIMENSION_TEXTURE2DARRAY:
+        case D3D_SRV_DIMENSION_TEXTURE2DMSARRAY: return DescriptorImageLayout::Texture2DArray;
+        case D3D_SRV_DIMENSION_TEXTURE3D:        return DescriptorImageLayout::Texture3D;
+        case D3D_SRV_DIMENSION_TEXTURECUBE:      return DescriptorImageLayout::TextureCube;
+        case D3D_SRV_DIMENSION_TEXTURECUBEARRAY: return DescriptorImageLayout::TextureCubeArray;
+        default: throw RuntimeException("The shader exposes an image at binding point {0} (space {1}) with an unsupported dimension.", inputDesc.BindPoint, inputDesc.Space);
+        }
+    }
+
     template <typename TReflection>
     DescriptorInfo getReflectionDescriptorDesc(D3D12_SHADER_INPUT_BIND_DESC inputDesc, TReflection* shaderReflection)
     {
         // First, create a description of the descriptor.
         DescriptorType type{ DescriptorType::ConstantBuffer };
+        DescriptorImageLayout imageLayout{ DescriptorImageLayout::None };
         UInt32 elementSize = 0;
 
         switch (inputDesc.Type)
@@ -323,11 +343,19 @@ public:
         case D3D_SIT_TEXTURE:
         {
             type = inputDesc.Dimension == D3D_SRV_DIMENSION_BUFFER ? DescriptorType::Buffer : DescriptorType::Texture;
+
+            if (type == DescriptorType::Texture)
+                imageLayout = getImageLayout(inputDesc);
+
             break;
         }
         case D3D_SIT_UAV_RWTYPED:
         {
             type = inputDesc.Dimension == D3D_SRV_DIMENSION_BUFFER ? DescriptorType::RWBuffer : DescriptorType::RWTexture;
+
+            if (type == DescriptorType::RWTexture)
+                imageLayout = getImageLayout(inputDesc);
+
             break;
         }
         case D3D_SIT_SAMPLER:
@@ -355,7 +383,8 @@ public:
             .location = inputDesc.BindPoint,
             .elementSize = elementSize,
             .elements = inputDesc.BindCount,
-            .type = type
+            .type = type,
+            .imageLayout = imageLayout
         };
 
         // Unbounded arrays have a bind count of 0.
@@ -581,7 +610,7 @@ public:
                         else
                         {
                             // Any other descriptor, including non-static samplers.
-                            co_yield { descriptor->type, descriptor->location, descriptor->elementSize, descriptor->elements, descriptor->unbounded, descriptor->local };
+                            co_yield { descriptor->type, descriptor->location, descriptor->elementSize, descriptor->imageLayout, descriptor->elements, descriptor->unbounded, descriptor->local };
                         }
                     }
                 }(std::move(it->second)) | std::ranges::to<Array<DirectX12DescriptorLayout>>();
