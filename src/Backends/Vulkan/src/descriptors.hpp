@@ -109,10 +109,10 @@ namespace LiteFX::Rendering::Backends {
         raiseIfFailed(vkWriteResourceDescriptors(device.handle(), descriptors, infos.data(), addressRanges.data()), "Unable to write buffer descriptors.");
     }
 
-    inline void writeImageDescriptor(const VulkanDevice& device, DescriptorType type, const IVulkanImage& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, VkHostAddressRangeEXT addressRange)
+    inline void writeImageDescriptor(const VulkanDevice& device, DescriptorType type, DescriptorImageLayout imageLayout, const IVulkanImage& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, VkHostAddressRangeEXT addressRange)
     {
         // Validate the descriptor binding.
-        image.validateBinding(type, firstLevel, levels, firstLayer, layers);
+        image.validateBinding(type, imageLayout, firstLevel, levels, firstLayer, layers);
 
         VkDescriptorType descriptorType{};
 

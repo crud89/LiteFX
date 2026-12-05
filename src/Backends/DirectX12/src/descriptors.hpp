@@ -200,10 +200,10 @@ namespace LiteFX::Rendering::Backends {
         }
     }
 
-    inline void writeImageDescriptor(const DirectX12Device& device, DescriptorType type, const IDirectX12Image& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, D3D12_CPU_DESCRIPTOR_HANDLE target)
+    inline void writeImageDescriptor(const DirectX12Device& device, DescriptorType type, DescriptorImageLayout imageLayout, const IDirectX12Image& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers, D3D12_CPU_DESCRIPTOR_HANDLE target)
     {
         // Validate the descriptor binding.
-        image.validateBinding(type, firstLevel, levels, firstLayer, layers);
+        image.validateBinding(type, imageLayout, firstLevel, levels, firstLayer, layers);
         
         const UInt32 numLevels = levels == 0 ? image.levels() - firstLevel : levels;
         const UInt32 numLayers = layers == 0 ? image.layers() - firstLayer : layers;

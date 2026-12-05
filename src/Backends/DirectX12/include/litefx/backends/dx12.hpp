@@ -702,7 +702,7 @@ namespace LiteFX::Rendering::Backends {
         UInt32 globalIndex(UInt32 element = 0) const override;
 
     private:
-        void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const override;
+        void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const override;
     };
 
     /// @brief Implements a DirectX 12 @ref IDescriptorLayout

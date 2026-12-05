@@ -3912,6 +3912,8 @@ namespace LiteFX::Rendering {
     ///
     /// @see @ref DescriptorSetLayout
     class LITEFX_RENDERING_API IDescriptorLayout : public IBufferLayout {
+        friend class IDescriptorRange;
+
     protected:
         IDescriptorLayout() noexcept = default;
         IDescriptorLayout(IDescriptorLayout&&) noexcept = default;
@@ -6053,48 +6055,77 @@ namespace LiteFX::Rendering {
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param binding The binding to update.
-        inline void update(DescriptorType type, const DescriptorBinding& binding) const {
-            this->updateBinding(type, 0u, binding);
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, const DescriptorBinding& binding, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+            this->updateBinding(type, imageLayout, 0u, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Span<const DescriptorBinding> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Span<const DescriptorBinding> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, std::initializer_list<DescriptorBinding> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, std::initializer_list<DescriptorBinding> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Enumerable<const DescriptorBinding&> bindings) const { // NOLINT(performance-unnecessary-value-param)
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Enumerable<const DescriptorBinding&> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const { // NOLINT(performance-unnecessary-value-param)
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
         /// @brief Updates a series of descriptor bindings.
         /// 
         /// @param type The type of the descriptor to bind.
         /// @param bindings The descriptor bindings to update.
-        inline void update(DescriptorType type, Generator<const DescriptorBinding&> bindings) const {
+        /// @param imageLayout The image layout of the descriptors, i.e., how the shader accesses the bound images. Required for image descriptors (@ref DescriptorType::Texture, 
+        ///                    @ref DescriptorType::RWTexture and @ref DescriptorType::InputAttachment), ignored for all other descriptors.
+        /// @throws InvalidArgumentException Thrown, if @p type is an image descriptor and @p imageLayout is @ref DescriptorImageLayout::None, or if @p imageLayout is not compatible with @p type
+        ///                                  (see @ref IDescriptorLayout::validateImageLayout).
+        inline void update(DescriptorType type, Generator<const DescriptorBinding&> bindings, DescriptorImageLayout imageLayout = DescriptorImageLayout::None) const {
+            IDescriptorLayout::validateImageLayout(type, imageLayout);
+
             for (UInt32 i{ 0u }; auto& binding : bindings)
-                this->updateBinding(type, i++, binding);
+                this->updateBinding(type, imageLayout, i++, binding);
         }
 
     private:
-        virtual void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const = 0;
+        virtual void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const = 0;
     };
 
     /// @brief Describes a record within a shader binding table.

@@ -76,11 +76,11 @@ public:
         flush(element, descriptors);
     }
 
-    void updateBinding(UInt32 element, DescriptorType bindingType, const IDirectX12Image& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const
+    void updateBinding(UInt32 element, DescriptorType bindingType, DescriptorImageLayout imageLayout, const IDirectX12Image& image, UInt32 firstLevel, UInt32 levels, UInt32 firstLayer, UInt32 layers) const
     {
         validate(element, 1u, DescriptorHeapType::Resource);
 
-        writeImageDescriptor(*m_device, bindingType, image, firstLevel, levels, firstLayer, layers, target(element));
+        writeImageDescriptor(*m_device, bindingType, imageLayout, image, firstLevel, levels, firstLayer, layers, target(element));
         flush(element, 1u);
     }
 
@@ -100,12 +100,12 @@ public:
         flush(element, 1u);
     }
     
-    void updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) 
+    void updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) 
     {
         std::visit(type_switch {
             [](const std::monostate&) {}, // Default: don't bind anything. Can be used to skip a descriptor in a set of bindings.
             [&](const IBuffer& buffer) { this->updateBinding(binding.binding.value_or(index), type, dynamic_cast<const IDirectX12Buffer&>(buffer), binding.firstElement, binding.elements, binding.elementsPerDescriptor, binding.texelFormat, binding.stride); },
-            [&](const IImage& image) { this->updateBinding(binding.binding.value_or(index), type, dynamic_cast<const IDirectX12Image&>(image), binding.firstLevel, binding.levels, binding.firstElement, binding.elements); },
+            [&](const IImage& image) { this->updateBinding(binding.binding.value_or(index), type, imageLayout, dynamic_cast<const IDirectX12Image&>(image), binding.firstLevel, binding.levels, binding.firstElement, binding.elements); },
             [&](const ISampler& sampler) { this->updateBinding(binding.binding.value_or(index), dynamic_cast<const IDirectX12Sampler&>(sampler)); },
             [&](const IAccelerationStructure& accelerationStructure) { this->updateBinding(binding.binding.value_or(index), dynamic_cast<const IDirectX12AccelerationStructure&>(accelerationStructure)); }
         }, binding.resource);
@@ -160,7 +160,7 @@ UInt32 DirectX12DescriptorRange::globalIndex(UInt32 element) const
     return static_cast<UInt32>(m_impl->m_allocation.Allocation.Offset) + element;
 }
 
-void DirectX12DescriptorRange::updateBinding(DescriptorType type, UInt32 index, const DescriptorBinding& binding) const
+void DirectX12DescriptorRange::updateBinding(DescriptorType type, DescriptorImageLayout imageLayout, UInt32 index, const DescriptorBinding& binding) const
 {
-    m_impl->updateBinding(type, index, binding);
+    m_impl->updateBinding(type, imageLayout, index, binding);
 }
